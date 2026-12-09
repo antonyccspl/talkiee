@@ -1,0 +1,182 @@
+import React, { useCallback, useEffect, useState, useRef } from 'react';
+import { Animated, Easing, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { AppText } from '@/components/ui/Text';
+import { LogoMark } from '@/components/ui/Logo';
+import { colors } from '@/theme';
+import { Stranger } from '@/services/types';
+
+type MediaStatus = 'idle' | 'requesting' | 'ready' | 'denied' | 'unsupported';
+
+/**
+ * Local camera/mic. Web uses getUserMedia; native will use react-native-webrtc later.
+ * The same MediaStream will be attached to the RTCPeerConnection once Supabase signalling is in.
+ */
+export function useLocalMedia({ video, audio, enabled = true }: { video: boolean; audio: boolean; enabled?: boolean }) {
+  const [stream, setStream] = useState<any>(null);
+  const [status, setStatus] = useState<MediaStatus>('idle');
+  const [micOn, setMicOn] = useState(true);
+  const [camOn, setCamOn] = useState(video);
+  const streamRef = useRef<any>(null);
+
+  const start = useCallback(async () => {
+    const nav: any = (globalThis as any).navigator;
+    if (Platform.OS !== 'web' || !nav?.mediaDevices?.getUserMedia) {
+      setStatus('unsupported');
+      return;
+    }
+    setStatus('requesting');
+    try {
+      const s = await nav.mediaDevices.getUserMedia({ video: video ? { facingMode: 'user', width: { ideal: 1280 } } : false, audio });
+      streamRef.current = s;
+      setStream(s);
+      setStatus('ready');
+    } catch {
+      setStatus('denied');
+    }
+  }, [video, audio]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    start();
+    return () => {
+      streamRef.current?.getTracks?.().forEach((t: any) => t.stop());
+      streamRef.current = null;
+      setStream(null);
+      setStatus('idle');
+    };
+  }, [start, enabled]);
+
+  const toggleMic = () => {
+    const next = !micOn;
+    streamRef.current?.getAudioTracks?.().forEach((t: any) => (t.enabled = next));
+    setMicOn(next);
+  };
+  const toggleCam = () => {
+    const next = !camOn;
+    streamRef.current?.getVideoTracks?.().forEach((t: any) => (t.enabled = next));
+    setCamOn(next);
+  };
+
+  return { stream, status, micOn, camOn, toggleMic, toggleCam, retry: start };
+}
+
+export function LocalVideo({ stream, mirrored = true, style }: { stream: any; mirrored?: boolean; style?: any }) {
+  const ref = useRef<any>(null);
+  useEffect(() => {
+    if (ref.current && stream) ref.current.srcObject = stream;
+  }, [stream]);
+  if (Platform.OS !== 'web') return null;
+  return React.createElement('video', {
+    ref,
+    autoPlay: true,
+    muted: true,
+    playsInline: true,
+    style: { width: '100%', height: '100%', objectFit: 'cover', transform: mirrored ? 'scaleX(-1)' : undefined, ...style },
+  });
+}
+
+export function TileLabel({ text, dot }: { text: string; dot?: boolean }) {
+  return (
+    <View style={styles.label}>
+      {dot ? <View style={styles.dot} /> : null}
+      <AppText size={13} weight="bold" color={colors.white} numberOfLines={1}>
+        {text}
+      </AppText>
+    </View>
+  );
+}
+
+/** "You" tile: live camera preview or an off/denied placeholder. */
+export function SelfTile({ media, style, small }: { media: ReturnType<typeof useLocalMedia>; style?: StyleProp<ViewStyle>; small?: boolean }) {
+  const showVideo = media.status === 'ready' && media.camOn;
+  let msg = 'Camera off';
+  let icon: keyof typeof Feather.glyphMap = 'video-off';
+  if (media.status === 'requesting') (msg = 'Starting camera…'), (icon = 'video');
+  if (media.status === 'denied') (msg = 'Camera blocked — allow access in your browser'), (icon = 'alert-circle');
+  if (media.status === 'unsupported') (msg = 'Camera not available on this device'), (icon = 'video-off');
+
+  return (
+    <View style={[styles.tile, style]}>
+      {showVideo ? (
+        <LocalVideo stream={media.stream} />
+      ) : (
+        <View style={styles.center}>
+          <Feather name={icon} size={small ? 20 : 28} color="rgba(255,255,255,0.6)" />
+          {!small ? (
+            <AppText size={14} color="rgba(255,255,255,0.65)" align="center" style={{ marginTop: 10, maxWidth: 260 }}>
+              {msg}
+            </AppText>
+          ) : null}
+        </View>
+      )}
+      <View style={styles.bl}>
+        <TileLabel text={!media.micOn ? 'You · muted' : 'You'} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * MOCK remote video. Renders an animated "live" placeholder for the stranger.
+ * Replace with <RTCView>/<video srcObject={remoteStream}> once WebRTC is wired.
+ */
+export function StrangerTile({ stranger, style, speaking = true }: { stranger: Stranger; style?: StyleProp<ViewStyle>; speaking?: boolean }) {
+  const breathe = useState(() => new Animated.Value(0))[0];
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(breathe, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.ease), useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [breathe]);
+
+  return (
+    <View style={[styles.tile, style]}>
+      <LinearGradient colors={[stranger.avatarColor, colors.stage]} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={styles.center}>
+        <Animated.View
+          style={{
+            width: 130,
+            height: 130,
+            borderRadius: 65,
+            backgroundColor: 'rgba(255,255,255,0.14)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transform: [{ scale: speaking ? breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) : 1 }],
+          }}
+        >
+          <View style={{ width: 100, height: 100, borderRadius: 50, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' }}>
+            <AppText weight="extrabold" color={colors.white} size={42}>
+              {stranger.handle[0].toUpperCase()}
+            </AppText>
+          </View>
+        </Animated.View>
+        <AppText size={12} color="rgba(255,255,255,0.55)" style={{ marginTop: 16 }}>
+          Live video (demo feed)
+        </AppText>
+      </View>
+      <View style={styles.watermark}>
+        <LogoMark size={18} />
+        <AppText size={12} weight="bold" color="rgba(255,255,255,0.6)">
+          talkiee
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: { backgroundColor: colors.stage, borderRadius: 20, overflow: 'hidden', position: 'relative' },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  label: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, maxWidth: 260 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.successDot },
+  bl: { position: 'absolute', left: 12, bottom: 12 },
+  watermark: { position: 'absolute', left: 18, bottom: 26, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.8 },
+  tl: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.85 },
+  tr: { position: 'absolute', right: 14, top: 14, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+});

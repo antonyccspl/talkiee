@@ -1,0 +1,76 @@
+export const INDIAN_STATES: { name: string; cities: string[] }[] = [
+  { name: 'Andhra Pradesh', cities: ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Tirupati'] },
+  { name: 'Assam', cities: ['Guwahati', 'Dibrugarh', 'Silchar'] },
+  { name: 'Bihar', cities: ['Patna', 'Gaya', 'Muzaffarpur'] },
+  { name: 'Chhattisgarh', cities: ['Raipur', 'Bhilai', 'Bilaspur'] },
+  { name: 'Delhi', cities: ['New Delhi', 'Dwarka', 'Rohini'] },
+  { name: 'Goa', cities: ['Panaji', 'Margao', 'Vasco da Gama'] },
+  { name: 'Gujarat', cities: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'] },
+  { name: 'Haryana', cities: ['Gurugram', 'Faridabad', 'Panipat'] },
+  { name: 'Himachal Pradesh', cities: ['Shimla', 'Manali', 'Dharamshala'] },
+  { name: 'Jharkhand', cities: ['Ranchi', 'Jamshedpur', 'Dhanbad'] },
+  { name: 'Karnataka', cities: ['Bengaluru', 'Mysuru', 'Mangaluru', 'Hubballi'] },
+  { name: 'Kerala', cities: ['Kochi', 'Thiruvananthapuram', 'Kozhikode', 'Thrissur'] },
+  { name: 'Madhya Pradesh', cities: ['Indore', 'Bhopal', 'Gwalior', 'Jabalpur'] },
+  { name: 'Maharashtra', cities: ['Mumbai', 'Pune', 'Nagpur', 'Nashik'] },
+  { name: 'Odisha', cities: ['Bhubaneswar', 'Cuttack', 'Rourkela'] },
+  { name: 'Punjab', cities: ['Ludhiana', 'Amritsar', 'Jalandhar', 'Mohali'] },
+  { name: 'Rajasthan', cities: ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota'] },
+  { name: 'Tamil Nadu', cities: ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli'] },
+  { name: 'Telangana', cities: ['Hyderabad', 'Warangal', 'Karimnagar'] },
+  { name: 'Uttar Pradesh', cities: ['Lucknow', 'Noida', 'Kanpur', 'Varanasi'] },
+  { name: 'Uttarakhand', cities: ['Dehradun', 'Haridwar', 'Rishikesh'] },
+  { name: 'West Bengal', cities: ['Kolkata', 'Siliguri', 'Durgapur', 'Howrah'] },
+];
+
+export const STATE_NAMES = INDIAN_STATES.map((s) => s.name);
+
+export const LANGUAGES = [
+  'English',
+  'Hindi',
+  'Tamil',
+  'Telugu',
+  'Kannada',
+  'Malayalam',
+  'Bengali',
+  'Marathi',
+  'Gujarati',
+  'Punjabi',
+  'Odia',
+  'Urdu',
+];
+
+/** UI languages offered in the footer. Only English strings ship in this mock. */
+export const UI_LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'हिन्दी' },
+  { code: 'ta', label: 'தமிழ்' },
+  { code: 'te', label: 'తెలుగు' },
+  { code: 'kn', label: 'ಕನ್ನಡ' },
+  { code: 'ml', label: 'മലയാളം' },
+  { code: 'bn', label: 'বাংলা' },
+  { code: 'mr', label: 'मराठी' },
+  { code: 'gu', label: 'ગુજરાતી' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ' },
+];
+
+export const INTERESTS = [
+  'Cricket',
+  'Bollywood',
+  'Music',
+  'Gaming',
+  'Movies',
+  'Anime',
+  'Travel',
+  'Food',
+  'Coding',
+  'Startups',
+  'Books',
+  'Fitness',
+  'Memes',
+  'Fashion',
+  'Photography',
+  'Exams & Study',
+  'Kollywood',
+  'K-drama',
+];
