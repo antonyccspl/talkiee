@@ -190,6 +190,7 @@ function BottomTabs() {
   const moreLinks: { label: string; href: string; icon: Icon }[] = [
     { label: user ? 'My account' : 'Sign in with mobile', href: user ? '/account' : '/login', icon: user ? 'user' : 'smartphone' },
     ...EXPLORE_NAV,
+    { label: 'Contact support', href: '/support', icon: 'life-buoy' },
     { label: 'Send feedback', href: '/feedback', icon: 'message-square' },
     { label: 'Terms & privacy', href: '/legal/terms', icon: 'file-text' },
   ];
@@ -306,6 +307,7 @@ export function SiteFooter() {
     { label: 'Premium', href: '/premium' },
     { label: 'Blog', href: '/blog' },
     { label: 'Help', href: '/help' },
+    { label: 'Contact support', href: '/support' },
     { label: 'Feedback', href: '/feedback' },
     { label: 'Privacy', href: '/legal/privacy' },
     { label: 'Terms', href: '/legal/terms' },

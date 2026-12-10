@@ -131,7 +131,7 @@ function findRealMatch(opts: MatchOptions): MatchSearch {
       } catch (e: any) {
         if (e?.hint === 'talkiee_banned' || e?.message === 'banned') {
           cancelled = true;
-          return reject(new BannedError('Your account can’t start chats right now. If you think this is a mistake, contact us via Feedback.'));
+          return reject(new BannedError('Your account can’t start chats right now. If you think this is a mistake, contact support from Help → Contact support.'));
         }
         if (__DEV__) console.warn('[match] find_match failed', e);
       }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Button } from '@/components/ui/Button';
 import { PageShell } from '@/components/layout/SiteChrome';
 import { AppText } from '@/components/ui/Text';
 import { Container } from '@/components/ui/primitives';
@@ -44,6 +45,7 @@ export default function LegalDoc() {
             <View key={s.h} style={{ gap: 6 }}>
               <AppText variant="h3">{s.h}</AppText>
               <AppText variant="bodyLg">{s.p}</AppText>
+              {s.link ? <Button label={s.link.label} icon="life-buoy" variant="outline" size="sm" onPress={() => router.push(s.link!.href as any)} style={{ alignSelf: 'flex-start', marginTop: 4 }} /> : null}
             </View>
           ))}
         </View>

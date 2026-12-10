@@ -138,7 +138,14 @@ export const BLOG_POSTS: BlogPost[] = [
 
 export type LegalKey = 'privacy' | 'terms' | 'refund' | 'child-safety' | 'guidelines';
 
-export const LEGAL: Record<LegalKey, { title: string; updated: string; sections: { h: string; p: string }[] }> = {
+export interface LegalSection {
+  h: string;
+  p: string;
+  /** Optional button under the paragraph, e.g. to open a support request. */
+  link?: { label: string; href: string };
+}
+
+export const LEGAL: Record<LegalKey, { title: string; updated: string; sections: LegalSection[] }> = {
   privacy: {
     title: 'Privacy Policy',
     updated: '1 Dec 2026',
@@ -146,7 +153,7 @@ export const LEGAL: Record<LegalKey, { title: string; updated: string; sections:
       { h: 'What we collect', p: 'Guests: a random guest ID stored on your device. Premium users: your mobile number, your plan, and the optional profile details you add (gender, state, languages).' },
       { h: 'What we don’t collect', p: 'We do not record or store your video or voice calls. Text messages are kept only briefly for moderation and abuse reports.' },
       { h: 'How we use data', p: 'To match you with others, keep the platform safe, process payments via our payment partner, and comply with Indian law including the DPDP Act, 2023.' },
-      { h: 'Your rights', p: 'You can request access to or deletion of your data at any time from Account → Delete account, or by writing to privacy@talkiee.in.' },
+      { h: 'Your rights', p: 'You can delete your account and data at any time from Account → Delete account. To request a copy of your data or ask a privacy question, send a privacy request to our team.', link: { label: 'Send a privacy request', href: '/support?category=privacy' } },
     ],
   },
   terms: {
@@ -155,7 +162,7 @@ export const LEGAL: Record<LegalKey, { title: string; updated: string; sections:
     sections: [
       { h: 'Eligibility', p: 'You must be at least 18 years old and located in India to use Talkiee.' },
       { h: 'Acceptable use', p: 'No nudity, sexual content, harassment, hate speech, spam, scams, or sharing of others’ personal information. Violations lead to a ban.' },
-      { h: 'Subscriptions', p: 'Premium plans renew automatically until cancelled. Prices are in INR and include GST.' },
+      { h: 'Premium', p: 'Premium is a one-time payment for a fixed period and does not renew automatically. Prices are in INR and include GST.' },
       { h: 'Liability', p: 'Talkiee connects you with strangers. We moderate actively but cannot guarantee the behaviour of other users.' },
     ],
   },
@@ -164,7 +171,7 @@ export const LEGAL: Record<LegalKey, { title: string; updated: string; sections:
     updated: '10 Dec 2026',
     sections: [
       { h: 'Payments', p: 'Premium is a one-time payment processed by Cashfree Payments. It does not renew automatically, so there is nothing to cancel: Premium stays active until the end of the period you paid for.' },
-      { h: 'Refunds', p: 'If you were charged by mistake or a payment failed but money was debited, contact support within 7 days and we will refund to the original method within 5–7 working days.' },
+      { h: 'Refunds', p: 'If you were charged by mistake or a payment failed but money was debited, contact support within 7 days and we will refund to the original method within 5–7 working days.', link: { label: 'Contact support about a payment', href: '/support?category=billing' } },
     ],
   },
   'child-safety': {
@@ -172,7 +179,7 @@ export const LEGAL: Record<LegalKey, { title: string; updated: string; sections:
     updated: '1 Dec 2026',
     sections: [
       { h: 'Zero tolerance', p: 'Talkiee is strictly 18+. Any account suspected to belong to a minor is blocked immediately.' },
-      { h: 'Reporting', p: 'Use the “Appears underage” report reason. These reports are prioritised and handled within minutes.' },
+      { h: 'Reporting', p: 'Use the “Appears underage” report reason in a chat. These reports are prioritised and handled within minutes. You can also send a safety request to our team.', link: { label: 'Report a safety issue', href: '/support?category=safety' } },
       { h: 'Cooperation with authorities', p: 'We cooperate fully with Indian law enforcement and report child sexual abuse material to the relevant authorities.' },
     ],
   },

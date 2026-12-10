@@ -24,9 +24,9 @@ export default function HelpScreen() {
   const items = useMemo(() => FAQS.filter((f) => (f.q + f.a).toLowerCase().includes(q.toLowerCase())), [q]);
 
   const contacts = [
+    { icon: 'life-buoy', title: 'Contact support', text: 'Account, payments, anything. Replies in 24h.', on: () => router.push('/support') },
+    { icon: 'shield', title: 'Report a safety issue', text: 'Priority handling by our team.', on: () => router.push('/support?category=safety' as any) },
     { icon: 'message-square', title: 'Send feedback', text: 'Bugs, ideas, anything.', on: () => router.push('/feedback') },
-    { icon: 'credit-card', title: 'Billing help', text: 'support@talkiee.in · replies in 24h', on: () => router.push('/legal/refund') },
-    { icon: 'shield', title: 'Report a safety issue', text: 'safety@talkiee.in · priority handling', on: () => router.push('/legal/child-safety') },
   ];
 
   return (
