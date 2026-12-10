@@ -1,56 +1,28 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
-import { colors, fonts, gradients } from '@/theme';
+import { colors, fonts } from '@/theme';
 import { AppText } from './Text';
 
-/** Talkiee mark: a gradient speech bubble with a saffron "spark" — two voices meeting. */
+/** Talkiee mark: the gradient speech bubble with voice bars and a saffron dot (same as talkiee-logo.svg). */
 export function LogoMark({ size = 40 }: { size?: number }) {
-  const r = size * 0.32;
+  // Unique per instance: several marks can be on one page and SVG ids are document-wide on web.
+  const id = 'tlk-brand-' + React.useId().replace(/[^A-Za-z0-9_-]/g, '');
   return (
-    <View style={{ width: size, height: size }}>
-      <LinearGradient
-        colors={gradients.brand}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{
-          width: size,
-          height: size * 0.86,
-          borderRadius: r,
-          borderBottomLeftRadius: size * 0.08,
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexDirection: 'row',
-          gap: size * 0.09,
-        }}
-      >
-        {[0, 1, 2].map((i) => (
-          <View
-            key={i}
-            style={{
-              width: size * 0.12,
-              height: size * (i === 1 ? 0.34 : 0.2),
-              borderRadius: size,
-              backgroundColor: colors.white,
-            }}
-          />
-        ))}
-      </LinearGradient>
-      <View
-        style={{
-          position: 'absolute',
-          right: -size * 0.06,
-          bottom: 0,
-          width: size * 0.3,
-          height: size * 0.3,
-          borderRadius: size,
-          backgroundColor: colors.accent,
-          borderWidth: Math.max(2, size * 0.06),
-          borderColor: colors.white,
-        }}
-      />
-    </View>
+    <Svg width={size} height={size} viewBox="26 14 232 232" accessibilityElementsHidden importantForAccessibility="no">
+      <Defs>
+        <LinearGradient id={id} x1="20" y1="20" x2="220" y2="230" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor="#34D399" />
+          <Stop offset="1" stopColor="#087F5B" />
+        </LinearGradient>
+      </Defs>
+      <Path d="M30 42C30 29.297 40.297 19 53 19H187C199.703 19 210 29.297 210 42V168C210 180.703 199.703 191 187 191H67L30 223V42Z" fill={`url(#${id})`} />
+      <Rect x="76" y="99" width="23" height="48" rx="11.5" fill="#FFFFFF" />
+      <Rect x="108" y="73" width="23" height="74" rx="11.5" fill="#FFFFFF" />
+      <Rect x="140" y="87" width="23" height="60" rx="11.5" fill="#FFFFFF" />
+      <Circle cx="208" cy="194" r="39" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="14" />
+    </Svg>
   );
 }
 
@@ -59,7 +31,7 @@ export function Logo({ size = 34, light, link = true }: { size?: number; light?:
   const body = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <LogoMark size={size} />
-      <AppText style={{ fontFamily: fonts.extrabold, fontSize: size * 0.72, lineHeight: size, letterSpacing: -0.8 }} color={light ? colors.white : colors.ink}>
+      <AppText style={{ fontFamily: fonts.extrabold, fontSize: size * 0.72, lineHeight: size, letterSpacing: -0.8 }} color={light ? colors.white : '#16352A'}>
         talki<AppText style={{ fontFamily: fonts.extrabold, fontSize: size * 0.72, lineHeight: size }} color={light ? '#6EE7B7' : colors.primary}>ee</AppText>
       </AppText>
     </View>
