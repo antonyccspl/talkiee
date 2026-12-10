@@ -1,7 +1,7 @@
-// MOCK stranger "bot" that simulates the other person in a chat.
-// Supabase later: messages are broadcast on the room's Realtime channel
-// (channel.send({ type: 'broadcast', event: 'msg', payload })) and typing uses a 'typing' event.
+// Chat engine. connectChat() uses the real room (Supabase Realtime broadcast) for real matches and
+// falls back to a scripted stranger "bot" for mock matches.
 import { ChatMessage, Stranger } from './types';
+import { joinRoom } from './room';
 import { GENERIC_REPLIES, KEYWORD_REPLIES, OPENERS, STICKERS } from '@/data/chatContent';
 import { uid } from '@/data/names';
 
@@ -25,7 +25,7 @@ export function createStrangerBot(stranger: Stranger, h: BotHandlers, opts: { ca
     timers.push(t);
   };
 
-  const fill = (s: string) => s.replace('{city}', stranger.city).replace('{state}', stranger.state);
+  const fill = (s: string) => s.replace('{city}', stranger.city ?? 'my city').replace('{state}', stranger.state ?? 'India');
 
   const say = (text: string, delay: number) => {
     later(() => h.onTyping(true), delay);
@@ -73,4 +73,24 @@ export function createStrangerBot(stranger: Stranger, h: BotHandlers, opts: { ca
       timers.forEach(clearTimeout);
     },
   };
+}
+
+export interface ChatConnection {
+  onUserMessage: (msg: ChatMessage) => void;
+  /** Tell the other person you're typing (no-op for the bot). */
+  setTyping: (typing: boolean) => void;
+  dispose: () => void;
+}
+
+/**
+ * Connects a chat to the stranger. Real rooms don't call onLeave here: the match session watches
+ * the room and ends the chat itself.
+ */
+export function connectChat(stranger: Stranger, h: BotHandlers, opts: { canLeave?: boolean } = {}): ChatConnection {
+  if (stranger.roomId) {
+    const room = joinRoom(stranger.roomId, { onMessage: h.onMessage, onTyping: h.onTyping });
+    return { onUserMessage: (m) => room.sendMessage(m), setTyping: room.setTyping, dispose: room.dispose };
+  }
+  const bot = createStrangerBot(stranger, h, opts);
+  return { ...bot, setTyping: () => {} };
 }

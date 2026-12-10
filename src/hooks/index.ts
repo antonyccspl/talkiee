@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { presenceService } from '@/services/presence';
 import { findMatch } from '@/services/match';
+import { joinRoom } from '@/services/room';
 import { ChatMode, Stranger } from '@/services/types';
 import { selectIsPremium, useAppStore } from '@/store/useAppStore';
 
@@ -70,7 +71,14 @@ export function useMatchSession(mode: ChatMode) {
     const run = () => {
       const s = useAppStore.getState();
       const premium = selectIsPremium(s);
-      const handle = findMatch({ mode, prefs: s.prefs, premium, myState: s.user?.state });
+      const handle = findMatch({
+        mode,
+        prefs: s.prefs,
+        premium,
+        myState: s.user?.state,
+        handle: s.user?.displayName || s.guest.handle,
+        blocked: s.blockedHandles,
+      });
       searchRef.current = handle;
       handle.promise
         .then((str) => {
@@ -107,6 +115,18 @@ export function useMatchSession(mode: ChatMode) {
   }, []);
 
   useEffect(() => () => cancelSearch(), []);
+
+  // Real rooms: end the chat when the other person leaves, and say bye whenever we leave
+  // (Next, Stop, End, or navigating away all move status off 'connected' and run the cleanup).
+  const roomId = status === 'connected' ? stranger?.roomId : undefined;
+  useEffect(() => {
+    if (!roomId) return;
+    const room = joinRoom(roomId, { onLeave: () => end('stranger') });
+    return () => {
+      room.bye();
+      room.dispose();
+    };
+  }, [roomId, end]);
 
   return { status, stranger, endedBy, start: search, next, stop, end };
 }

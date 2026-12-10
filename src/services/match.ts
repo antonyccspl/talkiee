@@ -1,7 +1,8 @@
-// MOCK matchmaking.
-// Supabase later: insert into `match_queue` (mode, prefs, premium) and call an RPC / Edge Function
-// that atomically pairs two waiting rows and creates a `rooms` row; both clients subscribe to the
-// room via Realtime. Video/voice then do WebRTC signalling over that Realtime channel.
+// Matchmaking.
+// With Supabase: poll the find_match() RPC, which pairs people atomically in Postgres and creates a
+// `rooms` row (see supabase/migrations). Premium filters/priority are enforced there.
+// Without Supabase: a mock that invents a stranger after a short delay.
+import { ensureSession, supabase } from '@/lib/supabase';
 import { ChatMode, Gender, MatchPreferences, Stranger } from './types';
 import { INDIAN_STATES, INTERESTS, LANGUAGES } from '@/data/india';
 import { colorFor, randomHandle, uid } from '@/data/names';
@@ -19,6 +20,15 @@ export interface MatchOptions {
   prefs: MatchPreferences;
   premium: boolean;
   myState?: string;
+  /** Name shown to the stranger. */
+  handle: string;
+  /** Handles this user blocked: never matched again (checked on the server too). */
+  blocked: string[];
+}
+
+export interface MatchSearch {
+  promise: Promise<Stranger>;
+  cancel: () => void;
 }
 
 function makeStranger({ prefs, premium, myState }: MatchOptions): Stranger {
@@ -53,7 +63,88 @@ function makeStranger({ prefs, premium, myState }: MatchOptions): Stranger {
 }
 
 /** Returns a cancellable search. Premium users get matched faster (priority queue). */
-export function findMatch(opts: MatchOptions) {
+export function findMatch(opts: MatchOptions): MatchSearch {
+  return supabase ? findRealMatch(opts) : findMockMatch(opts);
+}
+
+const POLL_MS = 2000;
+
+interface MatchRow {
+  room_id: string;
+  is_initiator: boolean;
+  handle: string;
+  gender: Gender | null;
+  state: string | null;
+  city: string | null;
+  languages: string[] | null;
+  interests: string[] | null;
+}
+
+const toStranger = (r: MatchRow): Stranger => ({
+  id: r.room_id,
+  roomId: r.room_id,
+  initiator: r.is_initiator,
+  handle: r.handle,
+  gender: r.gender ?? undefined,
+  state: r.state ?? undefined,
+  city: r.city ?? undefined,
+  languages: r.languages ?? [],
+  interests: r.interests ?? [],
+  avatarColor: colorFor(r.handle),
+  vibe: 'chatty',
+});
+
+function findRealMatch(opts: MatchOptions): MatchSearch {
+  const sb = supabase!;
+  const ticket = uid('tk_');
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const promise = new Promise<Stranger>((resolve) => {
+    const poll = async () => {
+      if (cancelled) return;
+      try {
+        await ensureSession();
+        const { data, error } = await sb.rpc('find_match', {
+          p_ticket: ticket,
+          p_mode: opts.mode,
+          p_handle: opts.handle,
+          p_interests: opts.prefs.interests,
+          p_want_gender: opts.prefs.gender,
+          p_want_nearby: opts.prefs.location === 'nearby',
+          p_want_languages: opts.prefs.languages,
+          p_blocked: opts.blocked,
+        });
+        if (error) throw error;
+        const row = (data as MatchRow[] | null)?.[0];
+        if (row) {
+          // Matched just as the user cancelled: close the room so the other side moves on.
+          if (cancelled) sb.rpc('end_room', { p_room: row.room_id }).then(undefined, () => {});
+          else resolve(toStranger(row));
+          return;
+        }
+        // This poll re-queued us after cancel() already left the queue: leave again.
+        if (cancelled) sb.rpc('leave_queue').then(undefined, () => {});
+      } catch (e) {
+        if (__DEV__) console.warn('[match] find_match failed', e);
+      }
+      if (!cancelled) timer = setTimeout(poll, POLL_MS);
+    };
+    poll();
+  });
+
+  return {
+    promise,
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      clearTimeout(timer);
+      sb.rpc('leave_queue').then(undefined, () => {});
+    },
+  };
+}
+
+function findMockMatch(opts: MatchOptions): MatchSearch {
   let timer: ReturnType<typeof setTimeout>;
   let cancelled = false;
   const filtered = opts.premium && (opts.prefs.gender !== 'everyone' || opts.prefs.location === 'nearby');

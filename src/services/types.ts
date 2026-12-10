@@ -64,16 +64,23 @@ export interface MatchPreferences {
 }
 
 export interface Stranger {
+  /** Real matches: the room id (also used for reports). Mock: a random id. */
   id: string;
   handle: string;
-  gender: Gender;
-  state: string;
-  city: string;
+  // Gender/state/city/languages come from the server only for Premium viewers, and only if the
+  // stranger shared them, so they can be missing.
+  gender?: Gender;
+  state?: string;
+  city?: string;
   languages: string[];
   interests: string[];
   avatarColor: string;
   // Mock-only personality used by the fake chat engine.
   vibe: 'chatty' | 'shy' | 'funny' | 'curious';
+  /** Set for real (Supabase) matches: the Realtime room both people join. */
+  roomId?: string;
+  /** Real matches: this side starts the WebRTC call (sends the offer). */
+  initiator?: boolean;
 }
 
 export type MessageKind = 'text' | 'image' | 'voice' | 'sticker' | 'system';

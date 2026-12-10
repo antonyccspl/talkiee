@@ -98,6 +98,31 @@ export function LocalVideo({ stream, mirrored = true, style }: { stream: any; mi
   });
 }
 
+/** The stranger's video with sound (web). */
+export function RemoteVideo({ stream }: { stream: any }) {
+  const ref = useRef<any>(null);
+  useEffect(() => {
+    if (ref.current && stream) ref.current.srcObject = stream;
+  }, [stream]);
+  if (Platform.OS !== 'web') return null;
+  return React.createElement('video', {
+    ref,
+    autoPlay: true,
+    playsInline: true,
+    style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' },
+  });
+}
+
+/** Plays the stranger's audio in a voice call (web). Renders nothing visible. */
+export function RemoteAudio({ stream }: { stream: any }) {
+  const ref = useRef<any>(null);
+  useEffect(() => {
+    if (ref.current && stream) ref.current.srcObject = stream;
+  }, [stream]);
+  if (Platform.OS !== 'web' || !stream) return null;
+  return React.createElement('audio', { ref, autoPlay: true });
+}
+
 export function TileLabel({ text, dot }: { text: string; dot?: boolean }) {
   return (
     <View style={styles.label}>
@@ -147,10 +172,22 @@ export function SelfTile({ media, style, small }: { media: ReturnType<typeof use
 }
 
 /**
- * MOCK remote video. Renders an animated "live" placeholder for the stranger.
- * Replace with <RTCView>/<video srcObject={remoteStream}> once WebRTC is wired.
+ * The stranger's tile: their live video once the WebRTC call connects, otherwise an animated
+ * placeholder (mock matches always use the placeholder).
  */
-export function StrangerTile({ stranger, style, speaking = true }: { stranger: Stranger; style?: StyleProp<ViewStyle>; speaking?: boolean }) {
+export function StrangerTile({
+  stranger,
+  style,
+  speaking = true,
+  remoteStream,
+  callState,
+}: {
+  stranger: Stranger;
+  style?: StyleProp<ViewStyle>;
+  speaking?: boolean;
+  remoteStream?: any;
+  callState?: 'idle' | 'connecting' | 'connected' | 'failed';
+}) {
   const breathe = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
     const loop = Animated.loop(
@@ -185,9 +222,16 @@ export function StrangerTile({ stranger, style, speaking = true }: { stranger: S
           </View>
         </Animated.View>
         <AppText size={12} color="rgba(255,255,255,0.55)" style={{ marginTop: 16 }}>
-          Live video (demo feed)
+          {!stranger.roomId
+            ? 'Live video (demo feed)'
+            : callState === 'failed'
+              ? 'Could not connect video. Try Next.'
+              : Platform.OS !== 'web'
+                ? 'Video calls work on the website for now'
+                : 'Connecting video…'}
         </AppText>
       </View>
+      {remoteStream ? <RemoteVideo stream={remoteStream} /> : null}
       <View style={styles.watermark}>
         <LogoMark size={18} />
         <AppText size={12} weight="bold" color="rgba(255,255,255,0.6)">

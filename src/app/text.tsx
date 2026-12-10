@@ -12,7 +12,7 @@ import { useAgeGate } from '@/components/chat/AgeGate';
 import { AttachMenu, GradientAvatar, MatchBanner, MessageBubble, NotifyBanner, StickerTray, SuggestionGrid, SystemNote, TypingIndicator, fmtTime } from '@/components/chat/TextChatParts';
 import { colors, fonts, radius, shadow } from '@/theme';
 import { useBreakpoint, useElapsed, useMatchSession } from '@/hooks';
-import { createStrangerBot } from '@/services/chat';
+import { ChatConnection, connectChat } from '@/services/chat';
 import { ChatMessage } from '@/services/types';
 import { ICEBREAKERS } from '@/data/chatContent';
 import { uid } from '@/data/names';
@@ -36,7 +36,7 @@ export default function TextChatScreen() {
   const [reportOpen, setReportOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recording, setRecording] = useState<number | null>(null);
-  const botRef = useRef<ReturnType<typeof createStrangerBot> | null>(null);
+  const botRef = useRef<ChatConnection | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const inputRef = useRef<TextInputInstance>(null);
   const elapsed = useElapsed(status === 'connected');
@@ -44,7 +44,7 @@ export default function TextChatScreen() {
   // Messages and typing are cleared in resetChat() before every new search, so this only starts the bot.
   useEffect(() => {
     if (status !== 'connected' || !stranger) return;
-    const bot = createStrangerBot(stranger, {
+    const bot = connectChat(stranger, {
       onTyping: setTyping,
       onMessage: (m) => setMessages((prev) => [...prev, m]),
       onLeave: () => {
@@ -77,6 +77,7 @@ export default function TextChatScreen() {
     if (!t) return;
     send({ kind: 'text', text: t });
     setDraft('');
+    botRef.current?.setTyping(false);
   };
 
   const endChat = () => {
@@ -284,7 +285,10 @@ export default function TextChatScreen() {
                   <TextInput
                     ref={inputRef}
                     value={draft}
-                    onChangeText={setDraft}
+                    onChangeText={(t) => {
+                      setDraft(t);
+                      if (t) botRef.current?.setTyping(true);
+                    }}
                     placeholder={`Message @${stranger?.handle ?? ''}`}
                     placeholderTextColor={colors.faint}
                     onSubmitEditing={() => sendText()}

@@ -30,6 +30,26 @@ if (__DEV__ && !supabase) {
   console.warn('[talkiee] Supabase env vars missing: running on mock services. See .env.example.');
 }
 
+let pendingSession: Promise<void> | null = null;
+
+/**
+ * Makes sure there is a Supabase session before matching/chatting. Guests get an anonymous user
+ * (Dashboard -> Authentication -> Sign In / Providers -> "Allow anonymous sign-ins" must be on).
+ * Created lazily so landing-page visitors don't each create a user.
+ */
+export function ensureSession(): Promise<void> {
+  if (!supabase) return Promise.resolve();
+  pendingSession ??= (async () => {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) return;
+    const { error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
+  })().finally(() => {
+    pendingSession = null;
+  });
+  return pendingSession;
+}
+
 // On native, only refresh the session token while the app is in the foreground.
 if (supabase && Platform.OS !== 'web') {
   AppState.addEventListener('change', (state) => {

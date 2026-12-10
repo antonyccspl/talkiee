@@ -2,7 +2,7 @@
 
 Anonymous text, voice and video chat with strangers across India. This is a web-first build made with Expo (React Native + react-native-web), so a native Android/iOS app can be added later from the same code.
 
-> **Status:** Supabase handles phone OTP sign-in, profiles, the online count, reports and feedback. Matching, chat, calls and payments are still simulated in `src/services/`. Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
+> **Status:** Supabase handles phone OTP sign-in, profiles, guest sessions, matchmaking, text chat, voice/video call signalling (WebRTC, web only), the online count, reports and feedback. Payments are still simulated in `src/services/payment.ts`. Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
 
 ## Run it
 
@@ -24,7 +24,10 @@ npm run build:web    # static export → dist/
 ## Supabase setup
 
 1. Copy `.env.example` to `.env.local` and fill in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Dashboard → Project Settings → API Keys). Both are public; never put the secret/service_role key in the app. Restart `npm run web` after changing env files.
-2. Run [supabase/migrations/20261210000000_init.sql](supabase/migrations/20261210000000_init.sql) (Dashboard → SQL Editor, or `supabase db push`). It creates `profiles`, `subscriptions`, `payments`, `reports` and `feedback` with RLS, a sign-up trigger, `delete_my_account()` and `is_premium()`.
+2. Run the migrations in order (Dashboard → SQL Editor, or `supabase db push`):
+   - [20261210000000_init.sql](supabase/migrations/20261210000000_init.sql): `profiles`, `subscriptions`, `payments`, `reports`, `feedback` with RLS, a sign-up trigger, `delete_my_account()` and `is_premium()`.
+   - [20261210010000_matching.sql](supabase/migrations/20261210010000_matching.sql): `match_queue`, `rooms`, `find_match()` / `leave_queue()` / `end_room()`, and Realtime policies so only a room's two members can use its `room:<id>` channel.
+   - Dashboard → Authentication → Sign In / Providers: turn on **Allow anonymous sign-ins** (guests get an anonymous user when they start a chat).
 3. Dashboard → Authentication → Sign In / Providers → **Phone**: enable it, choose **Twilio**, and paste the Twilio Account SID, Auth Token and Message Service SID. Sending SMS to Indian numbers needs DLT registration (sender ID + template) with an Indian operator.
 4. For development without SMS cost, add test numbers on the same page, e.g. `919876543210=123456` (no `+`), and set "Test OTPs Valid Until". **Remove them before launch.**
 5. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
@@ -86,9 +89,9 @@ Each service file has a comment describing its real implementation:
 |---|---|
 | `auth.ts` | ✅ Done: `signInWithOtp` / `verifyOtp` via Twilio; profiles in `profiles` |
 | `presence.ts` | ✅ Done: Realtime Presence channel `online` |
-| `match.ts` | `match_queue` table + an RPC/Edge Function that pairs users atomically into `rooms` |
-| `chat.ts` | Realtime broadcast on the room channel (messages + typing) |
-| `media.tsx` | WebRTC `RTCPeerConnection`, signalling over Realtime, plus a TURN server (e.g. Cloudflare/Twilio) |
+| `match.ts` | ✅ Done: `find_match()` RPC (polled every 2s), atomic pairing into `rooms` |
+| `chat.ts` / `room.ts` | ✅ Done: private Realtime channel `room:<id>` (messages, typing, presence, WebRTC signalling) |
+| `media.tsx` / `rtc.ts` | ✅ Web: `RTCPeerConnection` with STUN; set `EXPO_PUBLIC_TURN_*` for a TURN relay. Native needs react-native-webrtc |
 | `payment.ts` | Edge Function creates a Razorpay Subscription; a Razorpay webhook verifies it and writes `subscriptions`/`payments` |
 | `moderation.ts` | ✅ Tables done (insert-only RLS). Still to do: AI frame/text moderation |
 

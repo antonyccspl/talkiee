@@ -4,7 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { AppText } from '@/components/ui/Text';
 import { colors, fonts, glass, radius, shadow } from '@/theme';
 import { ChatMessage, Stranger } from '@/services/types';
-import { createStrangerBot } from '@/services/chat';
+import { ChatConnection, connectChat } from '@/services/chat';
 import { uid } from '@/data/names';
 import { useBreakpoint } from '@/hooks';
 import { MessageBubble, TypingIndicator } from './TextChatParts';
@@ -88,7 +88,7 @@ export function useCallChat(stranger: Stranger | null, open: boolean) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [typing, setTyping] = useState(false);
   const [unread, setUnread] = useState(false);
-  const bot = useRef<ReturnType<typeof createStrangerBot> | null>(null);
+  const bot = useRef<ChatConnection | null>(null);
   const openRef = useRef(open);
   useEffect(() => {
     openRef.current = open;
@@ -110,7 +110,7 @@ export function useCallChat(stranger: Stranger | null, open: boolean) {
 
   useEffect(() => {
     if (!stranger) return;
-    bot.current = createStrangerBot(
+    bot.current = connectChat(
       stranger,
       {
         onTyping: setTyping,

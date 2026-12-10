@@ -19,7 +19,8 @@ export function useAuthSync(ready: boolean) {
       const { data } = await supabase!.auth.getSession();
       if (!active) return;
       const store = useAppStore.getState();
-      if (!data.session) {
+      // No session, or an anonymous one (a guest who has chatted): not signed in.
+      if (!data.session || data.session.user.is_anonymous) {
         if (store.user) store.signOut();
         return;
       }

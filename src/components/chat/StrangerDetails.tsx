@@ -15,7 +15,8 @@ const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' } as const
 export function StrangerDetails({ stranger, dark }: { stranger: Stranger; dark?: boolean; compact?: boolean }) {
   const premium = useIsPremium();
   const fg = dark ? 'rgba(255,255,255,0.8)' : colors.muted;
-  const text = premium ? `${GENDER_LABEL[stranger.gender]} · ${stranger.state}` : `Into ${stranger.interests.slice(0, 2).join(', ')}`;
+  const premiumText = [stranger.gender ? GENDER_LABEL[stranger.gender] : null, stranger.state].filter(Boolean).join(' · ') || 'Details not shared';
+  const text = premium ? premiumText : stranger.interests.length ? `Into ${stranger.interests.slice(0, 2).join(', ')}` : 'Up for a chat';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <Feather name={premium ? 'map-pin' : 'hash'} size={12} color={dark ? '#6EE7B7' : colors.primary} />
@@ -33,10 +34,10 @@ export function StrangerProfileSheet({ stranger, visible, onClose, onReport }: {
   if (!stranger) return null;
 
   const rows: { icon: keyof typeof Feather.glyphMap; k: string; v: string; locked: boolean }[] = [
-    { icon: 'user', k: 'Gender', v: GENDER_LABEL[stranger.gender], locked: !premium },
-    { icon: 'map-pin', k: 'From', v: `${stranger.city}, ${stranger.state}`, locked: !premium },
-    { icon: 'globe', k: 'Speaks', v: stranger.languages.join(', '), locked: !premium },
-    { icon: 'hash', k: 'Into', v: stranger.interests.join(', '), locked: false },
+    { icon: 'user', k: 'Gender', v: stranger.gender ? GENDER_LABEL[stranger.gender] : 'Not shared', locked: !premium },
+    { icon: 'map-pin', k: 'From', v: [stranger.city, stranger.state].filter(Boolean).join(', ') || 'Not shared', locked: !premium },
+    { icon: 'globe', k: 'Speaks', v: stranger.languages.join(', ') || 'Not shared', locked: !premium },
+    { icon: 'hash', k: 'Into', v: stranger.interests.join(', ') || 'Not shared', locked: false },
   ];
 
   return (

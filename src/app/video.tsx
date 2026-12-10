@@ -9,6 +9,7 @@ import { ReportSheet } from '@/components/chat/ReportSheet';
 import { StrangerDetails, StrangerProfileSheet } from '@/components/chat/StrangerDetails';
 import { useAgeGate } from '@/components/chat/AgeGate';
 import { SelfTile, StrangerTile, useLocalMedia } from '@/components/chat/media';
+import { useCallConnection } from '@/components/chat/rtc';
 import { CallChatPanel, CallDock, useCallChat } from '@/components/chat/call';
 import { colors, glass, radius, shadow } from '@/theme';
 import { useBreakpoint, useElapsed, useMatchSession } from '@/hooks';
@@ -27,10 +28,16 @@ export default function VideoChatScreen() {
   const chat = useCallChat(status === 'connected' ? stranger : null, chatOpen);
   const timer = useElapsed(status === 'connected');
   useImmersive(status !== 'idle');
+  const call = useCallConnection({
+    stranger: status === 'connected' ? stranger : null,
+    localStream: media.stream,
+    mediaReady: media.status !== 'requesting' && media.status !== 'idle',
+    video: true,
+  });
 
-  // Mock: strangers sometimes move on. Requeue automatically.
+  // Mock matches only: strangers sometimes move on. Requeue automatically.
   useEffect(() => {
-    if (status !== 'connected') return;
+    if (status !== 'connected' || stranger?.roomId) return;
     const t = setTimeout(() => {
       toast('They moved on. Finding your next match…');
       session.next();
@@ -115,7 +122,7 @@ export default function VideoChatScreen() {
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <View style={{ flex: 1 }}>
           {status === 'connected' && stranger ? (
-            <StrangerTile stranger={stranger} style={{ flex: 1, borderRadius: 0 }} />
+            <StrangerTile stranger={stranger} style={{ flex: 1, borderRadius: 0 }} remoteStream={call.remoteStream} callState={call.state} />
           ) : (
             <View style={styles.searchStage}>
               <SearchingView dark title="Finding your next face-to-face…" />

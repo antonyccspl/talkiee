@@ -10,7 +10,8 @@ import { SearchingView } from '@/components/chat/Searching';
 import { ReportSheet } from '@/components/chat/ReportSheet';
 import { StrangerDetails, StrangerProfileSheet } from '@/components/chat/StrangerDetails';
 import { useAgeGate } from '@/components/chat/AgeGate';
-import { useLocalMedia } from '@/components/chat/media';
+import { RemoteAudio, useLocalMedia } from '@/components/chat/media';
+import { useCallConnection } from '@/components/chat/rtc';
 import { CallChatPanel, CallDock, useCallChat } from '@/components/chat/call';
 import { colors, glass, gradients, radius, shadow } from '@/theme';
 import { useBreakpoint, useElapsed, useMatchSession } from '@/hooks';
@@ -96,9 +97,16 @@ export default function VoiceChatScreen() {
   const chat = useCallChat(status === 'connected' ? stranger : null, chatOpen);
   const timer = useElapsed(status === 'connected');
   useImmersive(inCall);
+  const call = useCallConnection({
+    stranger: status === 'connected' ? stranger : null,
+    localStream: media.stream,
+    mediaReady: media.status !== 'requesting' && media.status !== 'idle',
+    video: false,
+  });
 
+  // Mock matches only: strangers sometimes hang up.
   useEffect(() => {
-    if (status !== 'connected') return;
+    if (status !== 'connected' || stranger?.roomId) return;
     const t = setTimeout(() => {
       toast('They hung up. Finding someone new…');
       session.next();
@@ -261,6 +269,7 @@ export default function VoiceChatScreen() {
       <StrangerProfileSheet stranger={stranger} visible={profileOpen} onClose={() => setProfileOpen(false)} onReport={() => setReportOpen(true)} />
       <ReportSheet visible={reportOpen} onClose={() => setReportOpen(false)} stranger={stranger} mode="voice" onDone={next} />
       {ageModal}
+      <RemoteAudio stream={call.remoteStream} />
     </View>
   );
 }
