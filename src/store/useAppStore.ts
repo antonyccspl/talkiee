@@ -9,6 +9,7 @@ import {
   UserProfile,
 } from '@/services/types';
 import { randomHandle, uid } from '@/data/names';
+import { profileService } from '@/services/profile';
 
 export type PremiumReason =
   | 'gender'
@@ -98,7 +99,10 @@ export const useAppStore = create<AppState>()(
       signOut: () => set({ user: null, subscription: null, payments: [], prefs: DEFAULT_PREFS }),
       updateProfile: (patch) => {
         const u = get().user;
-        if (u) set({ user: { ...u, ...patch } });
+        if (!u) return;
+        set({ user: { ...u, ...patch } });
+        // Saved to Supabase (debounced) when configured; local-only otherwise.
+        profileService.queueSave(u.id, patch, (msg) => get().toast(msg, 'error'));
       },
       activateSubscription: (subscription, payment) =>
         set((s) => ({ subscription, payments: [payment, ...s.payments] })),

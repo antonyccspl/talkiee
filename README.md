@@ -2,7 +2,7 @@
 
 Anonymous text, voice and video chat with strangers across India. This is a web-first build made with Expo (React Native + react-native-web), so a native Android/iOS app can be added later from the same code.
 
-> **Status: UI prototype with mock data.** There is no backend yet. Matching, strangers, OTP, payments and reports are simulated in `src/services/`. Supabase comes next.
+> **Status:** Supabase handles phone OTP sign-in, profiles, the online count, reports and feedback. Matching, chat, calls and payments are still simulated in `src/services/`. Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
 
 ## Run it
 
@@ -20,6 +20,14 @@ npm run build:web    # static export → dist/
 | OTP | `123456` (any valid Indian mobile, e.g. `9876543210`) |
 | Declined payment | use a UPI ID containing `fail`, e.g. `test.fail@okaxis` |
 | Reset everything | clear the site's localStorage (key `talkiee-store-v1`) |
+
+## Supabase setup
+
+1. Copy `.env.example` to `.env.local` and fill in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Dashboard → Project Settings → API Keys). Both are public; never put the secret/service_role key in the app. Restart `npm run web` after changing env files.
+2. Run [supabase/migrations/20261210000000_init.sql](supabase/migrations/20261210000000_init.sql) (Dashboard → SQL Editor, or `supabase db push`). It creates `profiles`, `subscriptions`, `payments`, `reports` and `feedback` with RLS, a sign-up trigger, `delete_my_account()` and `is_premium()`.
+3. Dashboard → Authentication → Sign In / Providers → **Phone**: enable it, choose **Twilio**, and paste the Twilio Account SID, Auth Token and Message Service SID. Sending SMS to Indian numbers needs DLT registration (sender ID + template) with an Indian operator.
+4. For development without SMS cost, add test numbers on the same page, e.g. `919876543210=123456` (no `+`), and set "Test OTPs Valid Until". **Remove them before launch.**
+5. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
 
 ## Product rules
 
@@ -60,7 +68,8 @@ src/
     home/         landing sections
     chat/         MatchLobby + global FiltersSheet, Searching, ReportSheet, AgeGate, media (camera/mic), CallDock, text chat parts, StrangerProfileSheet
     premium/      PremiumModal (global upsell)
-  services/       mock backends + shared types  ← swap these for Supabase
+  lib/            supabase client (null when env vars are missing)
+  services/       backends (Supabase or mock) + shared types
   store/          zustand store (persisted with AsyncStorage/localStorage)
   hooks/          useMatchSession (state machine), useOnlineCount, useBreakpoint, useElapsed
   data/           Indian states/cities, languages, interests, plans, blog, FAQ, legal copy
@@ -75,13 +84,13 @@ Each service file has a comment describing its real implementation:
 
 | Mock | Real |
 |---|---|
-| `auth.ts` | `supabase.auth.signInWithOtp({ phone })` / `verifyOtp({ type: 'sms' })`, with MSG91 or Twilio as the SMS provider |
-| `presence.ts` | Realtime Presence channel for the online count |
+| `auth.ts` | ✅ Done: `signInWithOtp` / `verifyOtp` via Twilio; profiles in `profiles` |
+| `presence.ts` | ✅ Done: Realtime Presence channel `online` |
 | `match.ts` | `match_queue` table + an RPC/Edge Function that pairs users atomically into `rooms` |
 | `chat.ts` | Realtime broadcast on the room channel (messages + typing) |
 | `media.tsx` | WebRTC `RTCPeerConnection`, signalling over Realtime, plus a TURN server (e.g. Cloudflare/Twilio) |
 | `payment.ts` | Edge Function creates a Razorpay Subscription; a Razorpay webhook verifies it and writes `subscriptions`/`payments` |
-| `moderation.ts` | `reports` / `feedback` tables (insert-only RLS), plus an AI frame/text moderation service |
+| `moderation.ts` | ✅ Tables done (insert-only RLS). Still to do: AI frame/text moderation |
 
 Premium must be enforced on the server (in RLS and the matchmaking function), never just in the UI.
 

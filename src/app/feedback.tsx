@@ -8,11 +8,13 @@ import { Button } from '@/components/ui/Button';
 import { Card, Chip, Container, Field } from '@/components/ui/primitives';
 import { colors } from '@/theme';
 import { moderationService } from '@/services/moderation';
+import { useAppStore } from '@/store/useAppStore';
 
 const KINDS = ['Bug', 'Idea', 'Safety', 'Payment', 'Other'];
 
 export default function FeedbackScreen() {
   const router = useRouter();
+  const toast = useAppStore((s) => s.toast);
   const [kind, setKind] = useState('Idea');
   const [message, setMessage] = useState('');
   const [contact, setContact] = useState('');
@@ -21,9 +23,14 @@ export default function FeedbackScreen() {
 
   const submit = async () => {
     setLoading(true);
-    await moderationService.feedback({ kind, message, contact });
-    setLoading(false);
-    setSent(true);
+    try {
+      await moderationService.feedback({ kind, message, contact });
+      setSent(true);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not send your feedback.', 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

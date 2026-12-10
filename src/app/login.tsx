@@ -10,7 +10,7 @@ import { Logo } from '@/components/ui/Logo';
 import { StatePicker } from '@/components/chat/MatchSetup';
 import { colors, fonts, gradients, radius, shadow } from '@/theme';
 import { useBreakpoint } from '@/hooks';
-import { AuthError, MOCK_OTP, authService, isValidIndianMobile, maskPhone } from '@/services/auth';
+import { AuthError, MOCK_OTP, authService, isMockAuth, isValidIndianMobile, maskPhone } from '@/services/auth';
 import { useAppStore } from '@/store/useAppStore';
 import { Gender } from '@/services/types';
 import { LANGUAGES } from '@/data/india';
@@ -194,12 +194,14 @@ export default function LoginScreen() {
                   </AppText>
                 )}
               </View>
-              <View style={[styles.note, { backgroundColor: colors.accentSoft }]}>
-                <Feather name="terminal" size={16} color={colors.accent} />
-                <AppText variant="small" style={{ flex: 1 }}>
-                  Demo mode: use OTP <AppText variant="small" weight="extrabold" color={colors.ink}>{MOCK_OTP}</AppText>
-                </AppText>
-              </View>
+              {isMockAuth ? (
+                <View style={[styles.note, { backgroundColor: colors.accentSoft }]}>
+                  <Feather name="terminal" size={16} color={colors.accent} />
+                  <AppText variant="small" style={{ flex: 1 }}>
+                    Demo mode: use OTP <AppText variant="small" weight="extrabold" color={colors.ink}>{MOCK_OTP}</AppText>
+                  </AppText>
+                </View>
+              ) : null}
             </>
           ) : null}
 

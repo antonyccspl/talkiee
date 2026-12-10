@@ -18,6 +18,7 @@ import { colors } from '@/theme';
 import { AppShell } from '@/components/layout/SiteChrome';
 import { FiltersSheet } from '@/components/chat/MatchSetup';
 import { useAppStore } from '@/store/useAppStore';
+import { useAuthSync } from '@/hooks/useAuthSync';
 
 const GLOBAL_CSS = `
   html, body, #root { height: 100%; background: ${colors.bg}; }
@@ -43,6 +44,7 @@ export default function RootLayout() {
     PlusJakartaSans_800ExtraBold,
   });
   const hydrated = useAppStore((s) => s.hydrated);
+  useAuthSync(hydrated);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;

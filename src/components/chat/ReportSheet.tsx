@@ -32,10 +32,18 @@ export function ReportSheet({ visible, onClose, stranger, mode, onDone }: { visi
   const submit = async () => {
     if (!stranger || !reason) return;
     setLoading(true);
-    const res = await moderationService.report({ strangerId: stranger.id, strangerHandle: stranger.handle, mode, reason, details });
-    setLoading(false);
+    let ticket: string;
+    try {
+      const guestId = useAppStore.getState().guest.id;
+      ({ ticket } = await moderationService.report({ strangerId: stranger.id, strangerHandle: stranger.handle, mode, reason, details, reporterGuestId: guestId }));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not send your report.', 'error');
+      return;
+    } finally {
+      setLoading(false);
+    }
     if (block) blockHandle(stranger.handle);
-    toast(`Report sent (${res.ticket}). Thanks for keeping Talkiee safe.`, 'success');
+    toast(`Report sent (${ticket}). Thanks for keeping Talkiee safe.`, 'success');
     onClose();
     onDone?.();
   };

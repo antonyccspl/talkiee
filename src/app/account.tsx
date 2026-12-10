@@ -26,6 +26,7 @@ export default function AccountScreen() {
   const premium = useIsPremium();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
 
   if (!s.user) {
@@ -249,7 +250,17 @@ export default function AccountScreen() {
           label="Delete permanently"
           variant="danger"
           full
-          onPress={() => {
+          loading={deleting}
+          onPress={async () => {
+            setDeleting(true);
+            try {
+              await authService.deleteAccount();
+            } catch (e) {
+              s.toast(e instanceof Error ? e.message : 'Could not delete your account.', 'error');
+              return;
+            } finally {
+              setDeleting(false);
+            }
             s.deleteAccount();
             setDeleteOpen(false);
             s.toast('Account deleted');

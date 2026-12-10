@@ -103,4 +103,6 @@ export interface ReportPayload {
   mode: ChatMode;
   reason: ReportReason;
   details?: string;
+  /** Guest id of the reporter, so reports from guests can be grouped. */
+  reporterGuestId?: string;
 }
