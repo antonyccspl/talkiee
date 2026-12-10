@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Sheet } from '@/components/ui/Modal';
@@ -18,13 +18,16 @@ export function ReportSheet({ visible, onClose, stranger, mode, onDone }: { visi
   const toast = useAppStore((s) => s.toast);
   const blockHandle = useAppStore((s) => s.block);
 
-  useEffect(() => {
+  // Reset the form each time the sheet opens (adjusting state during render, not in an effect).
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setReason(null);
       setDetails('');
       setBlock(true);
     }
-  }, [visible]);
+  }
 
   const submit = async () => {
     if (!stranger || !reason) return;

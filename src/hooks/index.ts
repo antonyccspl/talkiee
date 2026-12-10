@@ -16,13 +16,17 @@ export function useBreakpoint() {
   return { width, height, isMobile: width < 640, isTablet: width >= 640 && width < 1024, isDesktop: width >= 1024 };
 }
 
+/** Seconds since `running` became true. Keeps the last value after it stops, so "ended" screens can show the duration. */
 export function useElapsed(running: boolean) {
   const [sec, setSec] = useState(0);
+  const [wasRunning, setWasRunning] = useState(running);
+  // Reset during render when a new run starts (https://react.dev/learn/you-might-not-need-an-effect).
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (running) setSec(0);
+  }
   useEffect(() => {
-    if (!running) {
-      setSec(0);
-      return;
-    }
+    if (!running) return;
     const start = Date.now();
     const t = setInterval(() => setSec(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(t);
@@ -63,20 +67,24 @@ export function useMatchSession(mode: ChatMode) {
     setStranger(null);
     setEndedBy(null);
     setStatus('searching');
-    const s = useAppStore.getState();
-    const premium = selectIsPremium(s);
-    const handle = findMatch({ mode, prefs: s.prefs, premium, myState: s.user?.state });
-    searchRef.current = handle;
-    handle.promise
-      .then((str) => {
-        if (searchRef.current !== handle) return;
-        if (useAppStore.getState().blockedHandles.includes(str.handle)) return search();
-        searchRef.current = null;
-        connectedAt.current = Date.now();
-        setStranger(str);
-        setStatus('connected');
-      })
-      .catch(() => {});
+    const run = () => {
+      const s = useAppStore.getState();
+      const premium = selectIsPremium(s);
+      const handle = findMatch({ mode, prefs: s.prefs, premium, myState: s.user?.state });
+      searchRef.current = handle;
+      handle.promise
+        .then((str) => {
+          if (searchRef.current !== handle) return;
+          // Never pair with someone this user has blocked: keep searching.
+          if (useAppStore.getState().blockedHandles.includes(str.handle)) return run();
+          searchRef.current = null;
+          connectedAt.current = Date.now();
+          setStranger(str);
+          setStatus('connected');
+        })
+        .catch(() => {});
+    };
+    run();
   }, [mode]);
 
   const next = useCallback(() => {

@@ -90,12 +90,25 @@ export function useCallChat(stranger: Stranger | null, open: boolean) {
   const [unread, setUnread] = useState(false);
   const bot = useRef<ReturnType<typeof createStrangerBot> | null>(null);
   const openRef = useRef(open);
-  openRef.current = open;
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  // Start fresh for each new stranger, and mark messages read when the panel opens.
+  // Both are adjusted during render instead of in an effect.
+  const strangerId = stranger?.id;
+  const [prev, setPrev] = useState({ strangerId, open });
+  if (prev.strangerId !== strangerId || prev.open !== open) {
+    setPrev({ strangerId, open });
+    if (prev.strangerId !== strangerId) {
+      setMessages([]);
+      setTyping(false);
+      setUnread(false);
+    }
+    if (open) setUnread(false);
+  }
 
   useEffect(() => {
-    setMessages([]);
-    setTyping(false);
-    setUnread(false);
     if (!stranger) return;
     bot.current = createStrangerBot(
       stranger,
@@ -110,11 +123,9 @@ export function useCallChat(stranger: Stranger | null, open: boolean) {
       { canLeave: false },
     );
     return () => bot.current?.dispose();
-  }, [stranger?.id]);
-
-  useEffect(() => {
-    if (open) setUnread(false);
-  }, [open]);
+    // The bot is per stranger, so it restarts only when the stranger's id changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strangerId]);
 
   const send = (text: string) => {
     const t = text.trim();

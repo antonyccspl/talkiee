@@ -19,34 +19,55 @@ export function useLocalMedia({ video, audio, enabled = true }: { video: boolean
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(video);
   const streamRef = useRef<any>(null);
+  const supported = Platform.OS === 'web' && !!(globalThis as any).navigator?.mediaDevices?.getUserMedia;
 
-  const start = useCallback(async () => {
-    const nav: any = (globalThis as any).navigator;
-    if (Platform.OS !== 'web' || !nav?.mediaDevices?.getUserMedia) {
-      setStatus('unsupported');
-      return;
-    }
+  /**
+   * Asks for camera/mic and stores the result. State is only set inside the promise callbacks.
+   * `isCancelled` lets the caller drop a stream that arrives after unmount.
+   */
+  const acquire = useCallback(
+    (isCancelled: () => boolean = () => false) =>
+      (globalThis as any).navigator.mediaDevices
+        .getUserMedia({ video: video ? { facingMode: 'user', width: { ideal: 1280 } } : false, audio })
+        .then(
+          (s: any) => {
+            if (isCancelled()) {
+              s.getTracks().forEach((t: any) => t.stop());
+              return;
+            }
+            streamRef.current = s;
+            setStream(s);
+            setStatus('ready');
+          },
+          () => {
+            if (!isCancelled()) setStatus('denied');
+          },
+        ),
+    [video, audio],
+  );
+
+  // Retry button: an event handler, so setting state up front is fine.
+  const retry = useCallback(() => {
+    if (!supported) return;
     setStatus('requesting');
-    try {
-      const s = await nav.mediaDevices.getUserMedia({ video: video ? { facingMode: 'user', width: { ideal: 1280 } } : false, audio });
-      streamRef.current = s;
-      setStream(s);
-      setStatus('ready');
-    } catch {
-      setStatus('denied');
-    }
-  }, [video, audio]);
+    acquire();
+  }, [supported, acquire]);
 
   useEffect(() => {
-    if (!enabled) return;
-    start();
+    if (!enabled || !supported) return;
+    let cancelled = false;
+    acquire(() => cancelled);
     return () => {
+      cancelled = true;
       streamRef.current?.getTracks?.().forEach((t: any) => t.stop());
       streamRef.current = null;
       setStream(null);
       setStatus('idle');
     };
-  }, [start, enabled]);
+  }, [acquire, enabled, supported]);
+
+  // 'idle' while enabled means the request in the effect above is still pending.
+  const shownStatus: MediaStatus = !supported ? 'unsupported' : enabled && status === 'idle' ? 'requesting' : status;
 
   const toggleMic = () => {
     const next = !micOn;
@@ -59,7 +80,7 @@ export function useLocalMedia({ video, audio, enabled = true }: { video: boolean
     setCamOn(next);
   };
 
-  return { stream, status, micOn, camOn, toggleMic, toggleCam, retry: start };
+  return { stream, status: shownStatus, micOn, camOn, toggleMic, toggleCam, retry };
 }
 
 export function LocalVideo({ stream, mirrored = true, style }: { stream: any; mirrored?: boolean; style?: any }) {
@@ -93,9 +114,16 @@ export function SelfTile({ media, style, small }: { media: ReturnType<typeof use
   const showVideo = media.status === 'ready' && media.camOn;
   let msg = 'Camera off';
   let icon: keyof typeof Feather.glyphMap = 'video-off';
-  if (media.status === 'requesting') (msg = 'Starting camera…'), (icon = 'video');
-  if (media.status === 'denied') (msg = 'Camera blocked — allow access in your browser'), (icon = 'alert-circle');
-  if (media.status === 'unsupported') (msg = 'Camera not available on this device'), (icon = 'video-off');
+  if (media.status === 'requesting') {
+    msg = 'Starting camera…';
+    icon = 'video';
+  } else if (media.status === 'denied') {
+    msg = 'Camera blocked — allow access in your browser';
+    icon = 'alert-circle';
+  } else if (media.status === 'unsupported') {
+    msg = 'Camera not available on this device';
+    icon = 'video-off';
+  }
 
   return (
     <View style={[styles.tile, style]}>

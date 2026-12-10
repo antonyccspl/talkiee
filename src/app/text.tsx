@@ -40,13 +40,10 @@ export default function TextChatScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   const inputRef = useRef<TextInputInstance>(null);
   const elapsed = useElapsed(status === 'connected');
-  const lastDuration = useRef('00:00');
-  if (status === 'connected') lastDuration.current = elapsed.label;
 
+  // Messages and typing are cleared in resetChat() before every new search, so this only starts the bot.
   useEffect(() => {
     if (status !== 'connected' || !stranger) return;
-    setMessages([]);
-    setTyping(false);
     const bot = createStrangerBot(stranger, {
       onTyping: setTyping,
       onMessage: (m) => setMessages((prev) => [...prev, m]),
@@ -61,23 +58,12 @@ export default function TextChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, stranger?.id]);
 
+  const isRecording = recording !== null;
   useEffect(() => {
-    if (recording === null) return;
+    if (!isRecording) return;
     const t = setInterval(() => setRecording((r) => (r === null ? r : r + 1)), 1000);
     return () => clearInterval(t);
-  }, [recording !== null]);
-
-  // Keyboard: Enter starts from the lobby, Esc moves on to the next person.
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const onKey = (e: any) => {
-      const typingInField = e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA';
-      if (e.key === 'Enter' && status === 'idle' && !typingInField) startFirst();
-      if (e.key === 'Escape' && (status === 'connected' || status === 'ended')) findNext();
-    };
-    (globalThis as any).addEventListener?.('keydown', onKey);
-    return () => (globalThis as any).removeEventListener?.('keydown', onKey);
-  });
+  }, [isRecording]);
 
   const send = (partial: Omit<ChatMessage, 'id' | 'from' | 'createdAt'>) => {
     if (status !== 'connected') return;
@@ -98,13 +84,34 @@ export default function TextChatScreen() {
     session.end('me');
   };
 
-  const findNext = () => {
+  const resetChat = () => {
     botRef.current?.dispose();
     setMessages([]);
+    setTyping(false);
+  };
+
+  const findNext = () => {
+    resetChat();
     session.next();
   };
 
-  const startFirst = () => guard(() => session.start());
+  const startFirst = () =>
+    guard(() => {
+      resetChat();
+      session.start();
+    });
+
+  // Keyboard: Enter starts from the lobby, Esc moves on to the next person.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: any) => {
+      const typingInField = e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA';
+      if (e.key === 'Enter' && status === 'idle' && !typingInField) startFirst();
+      if (e.key === 'Escape' && (status === 'connected' || status === 'ended')) findNext();
+    };
+    (globalThis as any).addEventListener?.('keydown', onKey);
+    return () => (globalThis as any).removeEventListener?.('keydown', onKey);
+  });
 
   // ---------- Lobby ----------
   if (status === 'idle') {
@@ -219,7 +226,7 @@ export default function TextChatScreen() {
                 {endedBy === 'me' ? 'You ended the chat' : `@${stranger?.handle} left`}
               </AppText>
               <View style={styles.statsRow}>
-                <Stat v={lastDuration.current} l="duration" />
+                <Stat v={elapsed.label} l="duration" />
                 <Stat v={String(messages.length)} l="messages" />
               </View>
               <Button label="Find next match" icon="shuffle" size="lg" full onPress={findNext} />
