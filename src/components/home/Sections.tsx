@@ -12,8 +12,7 @@ import { useBreakpoint, useOnlineCount } from '@/hooks';
 import { BLOG_POSTS, FAQS, HOW_IT_WORKS } from '@/data/content';
 import { formatINR } from '@/data/plans';
 import { usePlans } from '@/services/plans';
-import { INDIAN_STATES } from '@/data/india';
-import { randomHandle } from '@/data/names';
+import { timeAgo, useActivity } from '@/services/activity';
 import { ChatMode } from '@/services/types';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -62,7 +61,7 @@ const MODE_ART: Record<ChatMode, readonly [string, string]> = {
   video: ['#065F46', '#B45309'],
 };
 
-function ModeCard({ mode, onPress, online, wide }: { mode: ChatMode; onPress: () => void; online: number; wide?: boolean }) {
+function ModeCard({ mode, onPress, count, wide }: { mode: ChatMode; onPress: () => void; count: number | null; wide?: boolean }) {
   const meta = MODE_META[mode];
   return (
     <Pressable
@@ -82,9 +81,9 @@ function ModeCard({ mode, onPress, online, wide }: { mode: ChatMode; onPress: ()
           {meta.blurb}
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
-          <PulseDot size={7} />
-          <AppText size={12} weight="bold" color={colors.success}>
-            {Math.round(online * meta.share).toLocaleString('en-IN')} here now
+          {count ? <PulseDot size={7} /> : <View style={styles.idleDot} />}
+          <AppText size={12} weight="bold" color={count ? colors.success : colors.muted}>
+            {count === null ? 'Checking…' : count ? `${count.toLocaleString('en-IN')} here now` : 'Be the first here'}
           </AppText>
         </View>
       </View>
@@ -98,6 +97,7 @@ function ModeCard({ mode, onPress, online, wide }: { mode: ChatMode; onPress: ()
 export function Hero({ onStart }: { onStart: (m: ChatMode) => void }) {
   const { isMobile, isDesktop } = useBreakpoint();
   const online = useOnlineCount();
+  const activity = useActivity();
   return (
     <View style={{ paddingTop: isMobile ? 20 : 40, paddingBottom: isMobile ? 32 : 56 }}>
       <Container>
@@ -140,7 +140,7 @@ export function Hero({ onStart }: { onStart: (m: ChatMode) => void }) {
                 Choose how to talk
               </AppText>
               {MODE_ORDER.map((m) => (
-                <ModeCard key={m} mode={m} online={online} onPress={() => onStart(m)} wide />
+                <ModeCard key={m} mode={m} count={activity.loaded ? activity.modes[m] : null} onPress={() => onStart(m)} wide />
               ))}
             </View>
           </View>
@@ -152,27 +152,32 @@ export function Hero({ onStart }: { onStart: (m: ChatMode) => void }) {
 
 // ---------------------------------------------------------------- Live ticker
 
-function makeEvent() {
-  const st = INDIAN_STATES[Math.floor(Math.random() * INDIAN_STATES.length)];
-  const city = st.cities[Math.floor(Math.random() * st.cities.length)];
-  const mode = MODE_ORDER[Math.floor(Math.random() * 3)];
-  return { handle: randomHandle(), city, mode };
-}
-
 export function LiveTicker() {
   const { width } = useBreakpoint();
-  const [events, setEvents] = useState(() => Array.from({ length: 4 }, makeEvent));
+  const { recent, loaded } = useActivity();
+  const [pos, setPos] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const fade = useState(() => new Animated.Value(1))[0];
+  const count = recent.length;
+  // Step through the latest real chats, one at a time.
   useEffect(() => {
+    if (count < 2) return;
     const t = setInterval(() => {
       Animated.timing(fade, { toValue: 0, duration: 200, useNativeDriver: false }).start(() => {
-        setEvents((e) => [makeEvent(), ...e.slice(0, 3)]);
+        setPos((p) => p + 1);
+        setNow(Date.now());
         Animated.timing(fade, { toValue: 1, duration: 260, useNativeDriver: false }).start();
       });
-    }, 2800);
+    }, 4000);
     return () => clearInterval(t);
-  }, [fade]);
-  const shown = events.slice(0, width >= 1280 ? 2 : 1);
+  }, [fade, count]);
+  // Keep "x min ago" fresh even when there is nothing to rotate.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const perRow = width >= 1280 ? 2 : 1;
+  const shown = Array.from({ length: Math.min(perRow, count) }, (_, i) => recent[(pos + i) % count]);
   return (
     <Container>
       <View style={styles.ticker}>
@@ -183,17 +188,31 @@ export function LiveTicker() {
           </AppText>
         </View>
         <Animated.View style={{ flex: 1, flexDirection: 'row', gap: 22, opacity: fade, overflow: 'hidden' }}>
-          {shown.map((e, i) => (
-            <View key={e.handle + i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: i === 0 ? 1 : 0.6, flexShrink: 1, minWidth: 0 }}>
-              <Feather name={MODE_META[e.mode].icon} size={14} color={colors.primary} />
-              <AppText size={13} color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>
-                <AppText size={13} weight="bold" color={colors.ink}>
-                  {width < 640 ? 'Someone' : '@' + e.handle}
-                </AppText>{' '}
-                from {e.city} started a {MODE_META[e.mode].label.toLowerCase()}
-              </AppText>
-            </View>
-          ))}
+          {!loaded ? (
+            <AppText size={13} color={colors.muted}>
+              Loading the latest chats…
+            </AppText>
+          ) : count === 0 ? (
+            <AppText size={13} color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>
+              No chats in the last 24 hours yet. Be the first to start one!
+            </AppText>
+          ) : (
+            shown.map((e, i) => (
+              <View key={e.at + e.handle + i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: i === 0 ? 1 : 0.6, flexShrink: 1, minWidth: 0 }}>
+                <Feather name={MODE_META[e.mode].icon} size={14} color={colors.primary} />
+                <AppText size={13} color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>
+                  <AppText size={13} weight="bold" color={colors.ink}>
+                    {width < 640 || !e.handle ? 'Someone' : '@' + e.handle}
+                  </AppText>
+                  {e.state ? ` from ${e.state}` : ''} started a {MODE_META[e.mode].label.toLowerCase()}
+                  <AppText size={13} color={colors.muted}>
+                    {' · '}
+                    {timeAgo(e.at, now)}
+                  </AppText>
+                </AppText>
+              </View>
+            ))
+          )}
         </Animated.View>
       </View>
     </Container>
@@ -523,6 +542,7 @@ const styles = StyleSheet.create({
   modeIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   modeArrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   ticker: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  idleDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted, opacity: 0.5 },
   tickerTag: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
   tile: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: 24, borderWidth: 1, borderColor: colors.border, gap: 16 },
   tileDark: { backgroundColor: colors.stage, borderColor: colors.stage },
