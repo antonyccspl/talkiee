@@ -40,6 +40,16 @@ export const moderationService = {
     return { ok: true, ticket };
   },
 
+  /**
+   * Blocks the other person in a real chat on the server (by user, so a new guest name doesn't help).
+   * strangerId is the room id for real matches; mock ids are ignored (the local handle block covers them).
+   */
+  async blockPeer(strangerId: string) {
+    if (!supabase || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(strangerId)) return;
+    const { error } = await supabase.rpc('block_room_peer', { p_room: strangerId });
+    if (error && __DEV__) console.warn('[moderation] block failed', error);
+  },
+
   async feedback(payload: { kind: string; message: string; contact?: string }) {
     if (supabase) {
       const { error } = await supabase.from('feedback').insert({

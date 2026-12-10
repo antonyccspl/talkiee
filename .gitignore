@@ -39,3 +39,14 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+.vercel
+.env*
+
+!.env.example
+# Holds the test OTP number and provider IDs: keep it local
+supabase/config.toml

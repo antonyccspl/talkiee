@@ -26,6 +26,9 @@ export interface MatchOptions {
   blocked: string[];
 }
 
+/** The server refused to match this user (they are banned). */
+export class BannedError extends Error {}
+
 export interface MatchSearch {
   promise: Promise<Stranger>;
   cancel: () => void;
@@ -100,7 +103,7 @@ function findRealMatch(opts: MatchOptions): MatchSearch {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const promise = new Promise<Stranger>((resolve) => {
+  const promise = new Promise<Stranger>((resolve, reject) => {
     const poll = async () => {
       if (cancelled) return;
       try {
@@ -125,7 +128,11 @@ function findRealMatch(opts: MatchOptions): MatchSearch {
         }
         // This poll re-queued us after cancel() already left the queue: leave again.
         if (cancelled) sb.rpc('leave_queue').then(undefined, () => {});
-      } catch (e) {
+      } catch (e: any) {
+        if (e?.hint === 'talkiee_banned' || e?.message === 'banned') {
+          cancelled = true;
+          return reject(new BannedError('Your account can’t start chats right now. If you think this is a mistake, contact us via Feedback.'));
+        }
         if (__DEV__) console.warn('[match] find_match failed', e);
       }
       if (!cancelled) timer = setTimeout(poll, POLL_MS);

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { profileService } from '@/services/profile';
+import { billingService } from '@/services/billing';
 import { useAppStore } from '@/store/useAppStore';
 
 /**
@@ -25,8 +26,14 @@ export function useAuthSync(ready: boolean) {
         return;
       }
       try {
-        const profile = await profileService.load(data.session.user);
-        if (active) useAppStore.getState().signIn(profile);
+        const [profile, billing] = await Promise.all([
+          profileService.load(data.session.user),
+          billingService.load(data.session.user.id),
+        ]);
+        if (!active) return;
+        useAppStore.getState().signIn(profile);
+        // Premium comes only from the server's subscriptions table.
+        useAppStore.getState().setBilling(billing.subscription, billing.payments);
       } catch {
         // Offline or transient error: keep the cached user; the next start will retry.
       }
@@ -35,6 +42,9 @@ export function useAuthSync(ready: boolean) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' && useAppStore.getState().user) useAppStore.getState().signOut();
+      // After an OTP login, load the profile + subscription. Deferred: Supabase advises against
+      // calling other auth/db methods synchronously inside this callback.
+      if (event === 'SIGNED_IN') setTimeout(refreshFromSession, 0);
     });
 
     return () => {

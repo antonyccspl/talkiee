@@ -51,8 +51,14 @@ const peerLeft = (e: Entry) => {
 };
 
 /** Never trust what the other side sends: rebuild the message from known fields only. */
-function sanitize(raw: any): ChatMessage | null {
+function sanitize(raw: any, roomId: string): ChatMessage | null {
   if (!raw || !MESSAGE_KINDS.includes(raw.kind)) return null;
+  // Media must live in this room's folder (Storage policies also enforce this on download).
+  const mediaPath =
+    typeof raw.mediaPath === 'string' && raw.mediaPath.startsWith(`${roomId}/`) && /^[\w-]+\/[\w.-]+$/.test(raw.mediaPath)
+      ? raw.mediaPath
+      : undefined;
+  if ((raw.kind === 'image' || raw.kind === 'voice') && !mediaPath) return null;
   return {
     id: uid('m_'),
     from: 'stranger',
@@ -60,6 +66,7 @@ function sanitize(raw: any): ChatMessage | null {
     text: typeof raw.text === 'string' ? raw.text.slice(0, 2000) : undefined,
     sticker: typeof raw.sticker === 'string' ? raw.sticker.slice(0, 16) : undefined,
     durationSec: typeof raw.durationSec === 'number' ? Math.min(Math.max(0, raw.durationSec), 600) : undefined,
+    mediaPath,
     createdAt: Date.now(),
   };
 }
@@ -85,7 +92,7 @@ function open(roomId: string): Entry {
 
   channel
     .on('broadcast', { event: 'msg' }, ({ payload }) => {
-      const m = sanitize(payload);
+      const m = sanitize(payload, roomId);
       if (!m) return;
       if (entry.typingClear) clearTimeout(entry.typingClear);
       emit(entry, 'onTyping', false);
@@ -110,6 +117,8 @@ function open(roomId: string): Entry {
     });
 
   entry.ready = new Promise<void>((resolve) => {
+    // Private channels authorize with the user's JWT; make sure Realtime has the current one.
+    Promise.resolve(sb.realtime.setAuth()).catch(() => {});
     channel.subscribe(async (status) => {
       if (status === 'SUBSCRIBED') {
         await channel.track({ at: Date.now() });
@@ -157,9 +166,9 @@ export function joinRoom(roomId: string, handlers: RoomHandlers): RoomConnection
 
   return {
     sendMessage: (m) => {
-      const { kind, text, sticker, durationSec } = m;
+      const { kind, text, sticker, durationSec, mediaPath } = m;
       entry.lastTypingSent = 0;
-      send(entry, 'msg', { kind, text, sticker, durationSec });
+      send(entry, 'msg', { kind, text, sticker, durationSec, mediaPath });
     },
     setTyping: (on) => {
       const now = Date.now();

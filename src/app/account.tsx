@@ -109,7 +109,7 @@ export default function AccountScreen() {
                   {sub.autoRenew ? (
                     <Button label="Cancel auto-renew" variant="outlineWhite" size="sm" onPress={() => setCancelOpen(true)} />
                   ) : (
-                    <Button label="Resume auto-renew" variant="white" size="sm" onPress={() => { s.setAutoRenew(true); s.toast('Auto-renew resumed', 'success'); }} />
+                    <Button label="Resume auto-renew" variant="white" size="sm" onPress={async () => { if (await s.setAutoRenew(true)) s.toast('Auto-renew resumed', 'success'); }} />
                   )}
                   <Button label="Change plan" variant="outlineWhite" size="sm" onPress={() => router.push(`/checkout?plan=${plan.id === 'yearly' ? 'monthly' : 'yearly'}` as any)} />
                 </View>
@@ -233,10 +233,9 @@ export default function AccountScreen() {
             label="Yes, cancel auto-renew"
             variant="outline"
             full
-            onPress={() => {
-              s.setAutoRenew(false);
+            onPress={async () => {
               setCancelOpen(false);
-              s.toast('Auto-renew cancelled');
+              if (await s.setAutoRenew(false)) s.toast('Auto-renew cancelled');
             }}
           />
         </View>

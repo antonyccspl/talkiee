@@ -42,7 +42,10 @@ export function ReportSheet({ visible, onClose, stranger, mode, onDone }: { visi
     } finally {
       setLoading(false);
     }
-    if (block) blockHandle(stranger.handle);
+    if (block) {
+      blockHandle(stranger.handle);
+      moderationService.blockPeer(stranger.id);
+    }
     toast(`Report sent (${ticket}). Thanks for keeping Talkiee safe.`, 'success');
     onClose();
     onDone?.();

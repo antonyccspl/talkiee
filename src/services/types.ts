@@ -92,6 +92,10 @@ export interface ChatMessage {
   text?: string;
   sticker?: string;
   durationSec?: number;
+  /** Real chats: Storage path of a photo/voice note (bucket chat-media, `<roomId>/<file>`). */
+  mediaPath?: string;
+  /** Sender only, never sent: a local object URL so you see your own photo/voice note instantly. */
+  localUrl?: string;
   createdAt: number;
 }
 

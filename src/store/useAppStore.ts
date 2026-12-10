@@ -10,6 +10,7 @@ import {
 } from '@/services/types';
 import { randomHandle, uid } from '@/data/names';
 import { profileService } from '@/services/profile';
+import { billingService } from '@/services/billing';
 
 export type PremiumReason =
   | 'gender'
@@ -52,7 +53,10 @@ interface AppState {
   signOut: () => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
   activateSubscription: (sub: Subscription, payment: Payment) => void;
-  setAutoRenew: (on: boolean) => void;
+  /** Replace subscription + payment history with what the server has. */
+  setBilling: (sub: Subscription | null, payments: Payment[]) => void;
+  /** Returns false (and shows an error) if the server rejected the change. */
+  setAutoRenew: (on: boolean) => Promise<boolean>;
   setPrefs: (patch: Partial<MatchPreferences>) => void;
   resetPremiumPrefs: () => void;
   confirmAge: () => void;
@@ -106,9 +110,19 @@ export const useAppStore = create<AppState>()(
       },
       activateSubscription: (subscription, payment) =>
         set((s) => ({ subscription, payments: [payment, ...s.payments] })),
-      setAutoRenew: (on) => {
+      setBilling: (subscription, payments) => set({ subscription, payments }),
+      setAutoRenew: async (on) => {
         const sub = get().subscription;
-        if (sub) set({ subscription: { ...sub, autoRenew: on, status: on ? 'active' : 'cancelled' } });
+        if (!sub) return false;
+        set({ subscription: { ...sub, autoRenew: on, status: on ? 'active' : 'cancelled' } });
+        try {
+          await billingService.setAutoRenew(on);
+          return true;
+        } catch (e) {
+          set({ subscription: sub }); // roll back
+          get().toast(e instanceof Error ? e.message : 'Could not update auto-renew.', 'error');
+          return false;
+        }
       },
       setPrefs: (patch) => set((s) => ({ prefs: { ...s.prefs, ...patch } })),
       resetPremiumPrefs: () => set({ prefs: DEFAULT_PREFS }),

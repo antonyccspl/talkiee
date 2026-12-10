@@ -2,7 +2,7 @@
 
 Anonymous text, voice and video chat with strangers across India. This is a web-first build made with Expo (React Native + react-native-web), so a native Android/iOS app can be added later from the same code.
 
-> **Status:** Supabase handles phone OTP sign-in, profiles, guest sessions, matchmaking, text chat, voice/video call signalling (WebRTC, web only), the online count, reports and feedback. Payments are still simulated in `src/services/payment.ts`. Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
+> **Status:** Supabase runs phone OTP sign-in, profiles, guest sessions, matchmaking, text chat, Premium photos/voice notes (Storage), subscriptions (read + auto-renew), blocking, bans, reports, feedback and the online count. Voice/video use browser WebRTC for now (ZEGOCLOUD planned). **Payments are not connected yet (Cashfree planned):** with Supabase on, checkout says payments are coming soon, and Premium can only be granted by an admin (see below). Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
 
 ## Run it
 
@@ -17,7 +17,7 @@ npm run build:web    # static export → dist/
 
 | Thing | Value |
 |---|---|
-| OTP | `123456` (any valid Indian mobile, e.g. `9876543210`) |
+| OTP (mock mode only) | `123456` with any valid Indian mobile |
 | Declined payment | use a UPI ID containing `fail`, e.g. `test.fail@okaxis` |
 | Reset everything | clear the site's localStorage (key `talkiee-store-v1`) |
 
@@ -27,10 +27,30 @@ npm run build:web    # static export → dist/
 2. Run the migrations in order (Dashboard → SQL Editor, or `supabase db push`):
    - [20261210000000_init.sql](supabase/migrations/20261210000000_init.sql): `profiles`, `subscriptions`, `payments`, `reports`, `feedback` with RLS, a sign-up trigger, `delete_my_account()` and `is_premium()`.
    - [20261210010000_matching.sql](supabase/migrations/20261210010000_matching.sql): `match_queue`, `rooms`, `find_match()` / `leave_queue()` / `end_room()`, and Realtime policies so only a room's two members can use its `room:<id>` channel.
+   - [20261210020000_safety_media_billing.sql](supabase/migrations/20261210020000_safety_media_billing.sql): `blocks`, `bans`, report resolution (`reported_user_id`), the private `chat-media` Storage bucket (Premium upload, room-members-only read), and `set_auto_renew()`.
    - Dashboard → Authentication → Sign In / Providers: turn on **Allow anonymous sign-ins** (guests get an anonymous user when they start a chat).
-3. Dashboard → Authentication → Sign In / Providers → **Phone**: enable it, choose **Twilio**, and paste the Twilio Account SID, Auth Token and Message Service SID. Sending SMS to Indian numbers needs DLT registration (sender ID + template) with an Indian operator.
-4. For development without SMS cost, add test numbers on the same page, e.g. `919876543210=123456` (no `+`), and set "Test OTPs Valid Until". **Remove them before launch.**
+3. Dashboard → Authentication → Sign In / Providers → **Phone**: enable it and choose **Twilio Verify** (Account SID, Auth Token, Verify Service SID). The Verify service must send 6-digit codes.
+4. For development without SMS cost, add test numbers on the same page in the form `91XXXXXXXXXX=123456` (no `+`) and set "Test OTPs Valid Until". Keep them out of the repo and **remove them before launch**: anyone who knows one can sign in as that user.
 5. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
+
+## Admin (until there is an admin panel)
+
+Run these in Dashboard → SQL Editor. They bypass RLS, so be careful.
+
+```sql
+-- Grant test Premium to a phone user for 30 days (until Cashfree writes real subscriptions)
+insert into subscriptions (user_id, plan_id, status, renews_at, method)
+select id, 'monthly', 'active', now() + interval '30 days', 'Granted by admin'
+from auth.users where phone = '91XXXXXXXXXX';
+
+-- Latest reports, with the reported user resolved
+select created_at, reason, details, reported_user_id, room_id, status from reports order by created_at desc limit 50;
+
+-- Ban a user (banned_until null = permanent); unban by deleting the row
+insert into bans (user_id, reason, banned_until) values ('<user uuid>', 'harassment', now() + interval '7 days');
+```
+
+Guests are anonymous users, so a banned guest can come back with a new session. Bans and blocks are strongest against phone-verified users.
 
 ## Product rules
 
@@ -92,7 +112,7 @@ Each service file has a comment describing its real implementation:
 | `match.ts` | ✅ Done: `find_match()` RPC (polled every 2s), atomic pairing into `rooms` |
 | `chat.ts` / `room.ts` | ✅ Done: private Realtime channel `room:<id>` (messages, typing, presence, WebRTC signalling) |
 | `media.tsx` / `rtc.ts` | ✅ Web: `RTCPeerConnection` with STUN; set `EXPO_PUBLIC_TURN_*` for a TURN relay. Native needs react-native-webrtc |
-| `payment.ts` | Edge Function creates a Razorpay Subscription; a Razorpay webhook verifies it and writes `subscriptions`/`payments` |
+| `payment.ts` | ⏳ Cashfree: an Edge Function creates the order/subscription; a webhook verifies it and writes `subscriptions`/`payments`. `billing.ts` already reads them and `set_auto_renew()` must then also update the mandate |
 | `moderation.ts` | ✅ Tables done (insert-only RLS). Still to do: AI frame/text moderation |
 
 Premium must be enforced on the server (in RLS and the matchmaking function), never just in the UI.

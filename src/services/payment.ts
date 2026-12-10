@@ -4,6 +4,7 @@
 // verifies the signature and writes `subscriptions` + `payments` rows. Never trust the client.
 import { Payment, PlanId, Subscription } from './types';
 import { planById } from '@/data/plans';
+import { supabase } from '@/lib/supabase';
 import { uid } from '@/data/names';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -31,6 +32,12 @@ export class PaymentError extends Error {}
 
 export const paymentService = {
   async createOrder(planId: PlanId) {
+    // Real payments (Cashfree) aren't connected yet. With Supabase on, Premium must come from a real
+    // server-side subscription, so don't fake a purchase here.
+    if (supabase) {
+      await wait(300);
+      throw new PaymentError('Online payments are launching soon. You can’t buy Premium just yet, sorry!');
+    }
     await wait(500);
     const plan = planById(planId);
     return { orderId: uid('order_'), planId, amount: plan.price, currency: 'INR' as const };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,6 +8,10 @@ import { ChatMessage, Stranger } from '@/services/types';
 import { ICEBREAKERS, STICKERS } from '@/data/chatContent';
 import { useAppStore } from '@/store/useAppStore';
 import { useBreakpoint } from '@/hooks';
+import { chatMediaUrl } from '@/services/chatMedia';
+
+/** 75 -> "1:15" */
+export const fmtDuration = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
 export const fmtTime = (t: number) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
@@ -26,7 +30,11 @@ export function MessageBubble({ m, showTime }: { m: ChatMessage; showTime?: bool
   return (
     <View style={{ alignSelf: me ? 'flex-end' : 'flex-start', maxWidth: '78%', alignItems: me ? 'flex-end' : 'flex-start', gap: 3 }}>
       <View style={[styles.bubble, me ? styles.me : styles.them]}>
-        {m.kind === 'image' ? (
+        {m.kind === 'image' && (m.mediaPath || m.localUrl) ? (
+          <ChatImage m={m} />
+        ) : m.kind === 'voice' && (m.mediaPath || m.localUrl) ? (
+          <VoiceNote m={m} />
+        ) : m.kind === 'image' ? (
           <LinearGradient colors={['#34D399', '#0D9488']} style={styles.image}>
             <Feather name="image" size={28} color={colors.white} />
             <AppText size={12} color={colors.white} weight="semibold">
@@ -44,7 +52,7 @@ export function MessageBubble({ m, showTime }: { m: ChatMessage; showTime?: bool
               ))}
             </View>
             <AppText size={12} weight="semibold" color={me ? colors.white : colors.muted}>
-              0:{String(m.durationSec ?? 0).padStart(2, '0')}
+              {fmtDuration(m.durationSec ?? 0)}
             </AppText>
           </View>
         ) : (
@@ -60,6 +68,98 @@ export function MessageBubble({ m, showTime }: { m: ChatMessage; showTime?: bool
         </AppText>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * A real photo. Photos from strangers stay hidden until tapped (safety: no unsolicited images).
+ * Web only for now; the native app shows a note instead.
+ */
+function ChatImage({ m }: { m: ChatMessage }) {
+  const me = m.from === 'me';
+  const [url, setUrl] = useState<string | null>(me ? (m.localUrl ?? null) : null);
+  const [state, setState] = useState<'hidden' | 'loading' | 'shown' | 'error'>(me && m.localUrl ? 'shown' : 'hidden');
+
+  const reveal = () => {
+    if (!m.mediaPath || state === 'loading') return;
+    setState('loading');
+    chatMediaUrl(m.mediaPath).then(
+      (u) => {
+        setUrl(u);
+        setState('shown');
+      },
+      () => setState('error'),
+    );
+  };
+
+  if (state === 'shown' && url && Platform.OS === 'web') {
+    return React.createElement('img', {
+      src: url,
+      alt: 'Photo',
+      style: { display: 'block', maxWidth: 240, maxHeight: 320, borderRadius: 12, margin: -4, objectFit: 'cover' },
+    });
+  }
+  return (
+    <Pressable onPress={reveal} accessibilityLabel="Show photo">
+      <LinearGradient colors={['#475569', '#1E293B']} style={styles.image}>
+        <Feather name={state === 'error' ? 'alert-circle' : 'eye-off'} size={26} color={colors.white} />
+        <AppText size={12} color={colors.white} weight="semibold" align="center">
+          {Platform.OS !== 'web'
+            ? 'Photo (open on the website)'
+            : state === 'loading'
+              ? 'Loading…'
+              : state === 'error'
+                ? 'Photo unavailable'
+                : 'Photo · Tap to view'}
+        </AppText>
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
+/** A real voice note: plays the recording (web). */
+function VoiceNote({ m }: { m: ChatMessage }) {
+  const me = m.from === 'me';
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const audioRef = useRef<any>(null);
+  useEffect(() => () => audioRef.current?.pause(), []);
+
+  const toggle = async () => {
+    if (Platform.OS !== 'web') return;
+    if (playing) {
+      audioRef.current?.pause();
+      setPlaying(false);
+      return;
+    }
+    try {
+      if (!audioRef.current) {
+        const src = m.localUrl ?? (await chatMediaUrl(m.mediaPath!));
+        const AudioCtor = (globalThis as any).Audio;
+        audioRef.current = new AudioCtor(src);
+        audioRef.current.onended = () => setPlaying(false);
+      }
+      await audioRef.current.play();
+      setPlaying(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  return (
+    <Pressable onPress={toggle} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 180 }} accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}>
+      <View style={[styles.play, { backgroundColor: me ? 'rgba(255,255,255,0.2)' : colors.primarySoft }]}>
+        <Feather name={failed ? 'alert-circle' : playing ? 'pause' : 'play'} size={14} color={me ? colors.white : colors.primary} />
+      </View>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2, height: 24 }}>
+        {Array.from({ length: 22 }).map((_, i) => (
+          <View key={i} style={{ flex: 1, height: 4 + ((i * 7) % 18), borderRadius: 2, backgroundColor: me ? 'rgba(255,255,255,0.7)' : colors.primaryLight, opacity: playing ? 1 : 0.8 }} />
+        ))}
+      </View>
+      <AppText size={12} weight="semibold" color={me ? colors.white : colors.muted}>
+        {failed ? 'Unavailable' : fmtDuration(m.durationSec ?? 0)}
+      </AppText>
+    </Pressable>
   );
 }
 

@@ -9,10 +9,12 @@ import { SearchingView } from '@/components/chat/Searching';
 import { ReportSheet } from '@/components/chat/ReportSheet';
 import { StrangerDetails, StrangerProfileSheet } from '@/components/chat/StrangerDetails';
 import { useAgeGate } from '@/components/chat/AgeGate';
-import { AttachMenu, GradientAvatar, MatchBanner, MessageBubble, NotifyBanner, StickerTray, SuggestionGrid, SystemNote, TypingIndicator, fmtTime } from '@/components/chat/TextChatParts';
+import { AttachMenu, GradientAvatar, MatchBanner, MessageBubble, NotifyBanner, StickerTray, SuggestionGrid, SystemNote, TypingIndicator, fmtDuration, fmtTime } from '@/components/chat/TextChatParts';
 import { colors, fonts, radius, shadow } from '@/theme';
 import { useBreakpoint, useElapsed, useMatchSession } from '@/hooks';
 import { ChatConnection, connectChat } from '@/services/chat';
+import { uploadChatMedia } from '@/services/chatMedia';
+import { VoiceRecorder, canCaptureMedia, pickImage, startVoiceRecording } from '@/components/chat/capture';
 import { ChatMessage } from '@/services/types';
 import { ICEBREAKERS } from '@/data/chatContent';
 import { uid } from '@/data/names';
@@ -80,6 +82,70 @@ export default function TextChatScreen() {
     botRef.current?.setTyping(false);
   };
 
+  // ----- Photos & voice notes (Premium) -----
+  // Real chats upload to Supabase Storage; mock chats just send a placeholder bubble.
+  const recorderRef = useRef<VoiceRecorder | null>(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const isReal = !!stranger?.roomId;
+  const toast = useAppStore((s) => s.toast);
+
+  const sendMedia = async (kind: 'image' | 'voice', blob: Blob, durationSec?: number) => {
+    if (!stranger?.roomId) return;
+    setMediaBusy(true);
+    try {
+      const mediaPath = await uploadChatMedia(stranger.roomId, blob);
+      send({ kind, mediaPath, durationSec, localUrl: URL.createObjectURL(blob) });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not send that file.', 'error');
+    } finally {
+      setMediaBusy(false);
+    }
+  };
+
+  const onPhoto = async () => {
+    if (!premium) return openPremium('media');
+    if (!isReal) return send({ kind: 'image' });
+    if (!canCaptureMedia()) return toast('Photos work on the website for now.');
+    const blob = await pickImage();
+    if (blob) await sendMedia('image', blob);
+  };
+
+  const onVoice = async () => {
+    if (!premium) return openPremium('media');
+    if (!isReal) return setRecording(0);
+    if (!canCaptureMedia()) return toast('Voice notes work on the website for now.');
+    try {
+      recorderRef.current = await startVoiceRecording();
+      setRecording(0);
+    } catch {
+      toast('Allow microphone access in your browser to record a voice note.', 'error');
+    }
+  };
+
+  const discardRecording = () => {
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setRecording(null);
+  };
+
+  const sendRecording = async () => {
+    const seconds = Math.max(1, recording ?? 1);
+    setRecording(null);
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    if (!rec) return send({ kind: 'voice', durationSec: seconds }); // mock chat
+    const blob = await rec.stop();
+    if (blob) await sendMedia('voice', blob, seconds);
+  };
+
+  // Release the microphone if the chat ends (or the screen closes) mid-recording.
+  useEffect(() => {
+    if (status === 'connected') return;
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+  }, [status]);
+  useEffect(() => () => recorderRef.current?.cancel(), []);
+
   const endChat = () => {
     botRef.current?.dispose();
     session.end('me');
@@ -87,6 +153,7 @@ export default function TextChatScreen() {
 
   const resetChat = () => {
     botRef.current?.dispose();
+    discardRecording();
     setMessages([]);
     setTyping(false);
   };
@@ -249,8 +316,8 @@ export default function TextChatScreen() {
                 premium={premium}
                 onClose={() => setAttachOpen(false)}
                 onSticker={() => setStickers(true)}
-                onPhoto={() => (premium ? send({ kind: 'image' }) : openPremium('media'))}
-                onVoice={() => (premium ? setRecording(0) : openPremium('media'))}
+                onPhoto={onPhoto}
+                onVoice={onVoice}
               />
             ) : null}
             {stickers ? (
@@ -271,10 +338,10 @@ export default function TextChatScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger }} />
                     <AppText weight="semibold" color={colors.ink}>
-                      Recording 0:{String(recording).padStart(2, '0')}
+                      Recording {fmtDuration(recording)}
                     </AppText>
                   </View>
-                  <Pressable onPress={() => setRecording(null)}>
+                  <Pressable onPress={discardRecording}>
                     <AppText weight="bold" color={colors.muted} size={14}>
                       Discard
                     </AppText>
@@ -300,11 +367,10 @@ export default function TextChatScreen() {
                 </View>
               )}
               <Pressable
+                disabled={mediaBusy}
                 onPress={() => {
-                  if (recording !== null) {
-                    send({ kind: 'voice', durationSec: Math.max(1, recording) });
-                    setRecording(null);
-                  } else sendText();
+                  if (recording !== null) sendRecording();
+                  else sendText();
                 }}
                 style={[styles.sendBtn, !draft.trim() && recording === null && { backgroundColor: colors.borderStrong }]}
                 accessibilityLabel="Send"
