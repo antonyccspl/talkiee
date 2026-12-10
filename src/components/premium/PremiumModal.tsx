@@ -7,7 +7,8 @@ import { Sheet } from '@/components/ui/Modal';
 import { AppText } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { colors, gradients, radius } from '@/theme';
-import { PLANS, PREMIUM_FEATURES, formatINR } from '@/data/plans';
+import { PREMIUM_FEATURES, formatINR } from '@/data/plans';
+import { usePlans } from '@/services/plans';
 import { PremiumReason, useAppStore } from '@/store/useAppStore';
 import { PlanId } from '@/services/types';
 
@@ -35,7 +36,9 @@ export function PremiumModal() {
   const user = useAppStore((s) => s.user);
   const [plan, setPlan] = useState<PlanId>('monthly');
   const head = HEADLINES[reason];
-  const selected = PLANS.find((p) => p.id === plan)!;
+  const plans = usePlans();
+  // Falls back to the first plan if the chosen one has been hidden by an admin.
+  const selected = plans.find((p) => p.id === plan) ?? plans[0];
 
   return (
     <Sheet
@@ -63,7 +66,7 @@ export function PremiumModal() {
       }
     >
       <View style={styles.toggle} accessibilityRole="radiogroup">
-        {PLANS.map((p) => {
+        {plans.map((p) => {
           const active = p.id === plan;
           return (
             <Pressable key={p.id} onPress={() => setPlan(p.id)} style={[styles.toggleItem, active && styles.toggleActive]} accessibilityRole="radio" accessibilityState={{ checked: active }}>
@@ -126,7 +129,7 @@ export function PremiumModal() {
         iconRight="arrow-right"
         onPress={() => {
           close();
-          goToCheckout(router, plan);
+          goToCheckout(router, selected.id);
         }}
       />
       <View style={{ alignItems: 'center', gap: 4, marginTop: 14 }}>

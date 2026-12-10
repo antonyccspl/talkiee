@@ -10,7 +10,8 @@ import { FAQList, SectionTitle } from '@/components/home/Sections';
 import { goToCheckout } from '@/components/premium/PremiumModal';
 import { colors, radius, shadow } from '@/theme';
 import { useBreakpoint } from '@/hooks';
-import { PLANS, PREMIUM_FEATURES, formatINR } from '@/data/plans';
+import { PREMIUM_FEATURES, formatINR } from '@/data/plans';
+import { usePlans } from '@/services/plans';
 import { FAQS } from '@/data/content';
 import { useIsPremium } from '@/store/useAppStore';
 
@@ -32,6 +33,7 @@ export default function PremiumScreen() {
   const router = useRouter();
   const { isMobile } = useBreakpoint();
   const premium = useIsPremium();
+  const plans = usePlans();
 
   return (
     <PageShell>
@@ -48,7 +50,7 @@ export default function PremiumScreen() {
           </View>
         ) : null}
         <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 18, marginTop: 20 }}>
-          {PLANS.map((p) => (
+          {plans.map((p) => (
             <View key={p.id} style={[styles.plan, p.highlight && styles.planHi]}>
               {p.highlight ? (
                 <View style={styles.badge}>

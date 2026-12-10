@@ -11,7 +11,8 @@ import { Sheet } from '@/components/ui/Modal';
 import { PulseOrb } from '@/components/chat/Searching';
 import { colors, gradients, radius } from '@/theme';
 import { useBreakpoint } from '@/hooks';
-import { PLANS, PREMIUM_FEATURES, formatINR, planById } from '@/data/plans';
+import { PLANS, PREMIUM_FEATURES, formatINR } from '@/data/plans';
+import { livePlanById as planById, usePlans } from '@/services/plans';
 import { OrderStatus, PayMethod, PaymentError, describeMethod, payWithCashfree, paymentService, realPayments, verifyOrder } from '@/services/payment';
 import { billingService } from '@/services/billing';
 import { PlanId } from '@/services/types';
@@ -36,6 +37,7 @@ export default function CheckoutScreen() {
   const subscription = useAppStore((s) => s.subscription);
   const activate = useAppStore((s) => s.activateSubscription);
   const setBilling = useAppStore((s) => s.setBilling);
+  const plans = usePlans(); // live prices: what's shown is what create-order charges
 
   const [planId, setPlanId] = useState<PlanId>(PLANS.some((p) => p.id === planParam) ? (planParam as PlanId) : 'weekly');
   const [tab, setTab] = useState<Tab>('upi');
@@ -315,7 +317,7 @@ export default function CheckoutScreen() {
                 Choose plan
               </AppText>
               <View style={{ gap: 10 }}>
-                {PLANS.map((p) => (
+                {plans.map((p) => (
                   <Pressable key={p.id} onPress={() => setPlanId(p.id)} style={[styles.planRow, p.id === planId && styles.upiActive]}>
                     <Feather name={p.id === planId ? 'check-circle' : 'circle'} size={18} color={p.id === planId ? colors.primary : colors.borderStrong} />
                     <View style={{ flex: 1 }}>

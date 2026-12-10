@@ -13,6 +13,8 @@ import { useBreakpoint, useOnlineCount } from '@/hooks';
 import { useAppStore, useIsPremium } from '@/store/useAppStore';
 import { maskPhone } from '@/services/auth';
 import { UI_LANGUAGES } from '@/data/india';
+import { formatINR } from '@/data/plans';
+import { useCheapestPlan } from '@/services/plans';
 
 type Icon = keyof typeof Feather.glyphMap;
 const CHAT_NAV: { label: string; href: string; icon: Icon; short: string }[] = [
@@ -82,6 +84,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
   const guest = useAppStore((s) => s.guest);
   const openPremium = useAppStore((s) => s.openPremium);
   const premium = useIsPremium();
+  const cheapest = useCheapestPlan();
 
   return (
     <View style={[styles.sidebar, { width: collapsed ? layout.sidebarCollapsed : layout.sidebar }]}>
@@ -134,7 +137,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
                   </AppText>
                 </View>
                 <AppText size={12} color="rgba(255,255,255,0.85)">
-                  Filters by gender, state & language. From ₹149.
+                  Filters by gender, state & language.{cheapest ? ` From ${formatINR(cheapest.price)}.` : ''}
                 </AppText>
               </LinearGradient>
             </Pressable>

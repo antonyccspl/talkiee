@@ -10,7 +10,8 @@ import { MODE_META } from '@/components/chat/MatchSetup';
 import { colors, gradients, radius, shadow } from '@/theme';
 import { useBreakpoint, useOnlineCount } from '@/hooks';
 import { BLOG_POSTS, FAQS, HOW_IT_WORKS } from '@/data/content';
-import { PLANS, formatINR } from '@/data/plans';
+import { formatINR } from '@/data/plans';
+import { usePlans } from '@/services/plans';
 import { INDIAN_STATES } from '@/data/india';
 import { randomHandle } from '@/data/names';
 import { ChatMode } from '@/services/types';
@@ -342,7 +343,8 @@ function Cell({ v, strong }: { v: boolean | string; strong?: boolean }) {
 export function PremiumCompare() {
   const { isMobile, isDesktop } = useBreakpoint();
   const openPremium = useAppStore((s) => s.openPremium);
-  const cheapest = PLANS.reduce((a, b) => (a.price < b.price ? a : b));
+  const plans = usePlans();
+  const cheapest = plans.reduce((a, b) => (a.price < b.price ? a : b), plans[0]);
   return (
     <Section tint>
       <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 36 }}>

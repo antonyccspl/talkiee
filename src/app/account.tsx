@@ -12,7 +12,8 @@ import { StatePicker } from '@/components/chat/MatchSetup';
 import { colors, gradients, radius } from '@/theme';
 import { useBreakpoint } from '@/hooks';
 import { authService, maskPhone } from '@/services/auth';
-import { formatINR, planById } from '@/data/plans';
+import { formatINR } from '@/data/plans';
+import { livePlanById as planById, useCheapestPlan } from '@/services/plans';
 import { LANGUAGES } from '@/data/india';
 import { Gender } from '@/services/types';
 import { useAppStore, useIsPremium } from '@/store/useAppStore';
@@ -23,6 +24,7 @@ export default function AccountScreen() {
   const router = useRouter();
   const { isDesktop } = useBreakpoint();
   const s = useAppStore();
+  const cheapest = useCheapestPlan();
   const premium = useIsPremium();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -121,7 +123,7 @@ export default function AccountScreen() {
                 </View>
                 <AppText variant="body">Unlock gender, state, language & interest filters, photo & voice messages and priority matching.</AppText>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <Button label="Get Premium — from ₹149" icon="award" onPress={() => s.openPremium('general')} />
+                  <Button label={cheapest ? `Get Premium — from ${formatINR(cheapest.price)}` : 'Get Premium'} icon="award" onPress={() => s.openPremium('general')} />
                 </View>
               </Card>
             )}
