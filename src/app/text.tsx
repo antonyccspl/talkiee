@@ -18,6 +18,7 @@ import { VoiceRecorder, canCaptureMedia, pickImage, startVoiceRecording } from '
 import { ChatMessage } from '@/services/types';
 import { ICEBREAKERS } from '@/data/chatContent';
 import { uid } from '@/data/names';
+import { filterMessage } from '@/services/safetyFilter';
 import { useAppStore, useIsPremium } from '@/store/useAppStore';
 
 export default function TextChatScreen() {
@@ -79,7 +80,9 @@ export default function TextChatScreen() {
   const sendText = (text = draft) => {
     const t = text.trim();
     if (!t) return;
-    send({ kind: 'text', text: t });
+    const f = filterMessage(t);
+    if (f.hidContact) toast('Links, numbers and contact IDs are hidden to keep chats anonymous and safe.');
+    send({ kind: 'text', text: f.text });
     setDraft('');
     botRef.current?.setTyping(false);
   };

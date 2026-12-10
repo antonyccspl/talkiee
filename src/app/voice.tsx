@@ -10,9 +10,9 @@ import { SearchingView } from '@/components/chat/Searching';
 import { ReportSheet } from '@/components/chat/ReportSheet';
 import { StrangerDetails, StrangerProfileSheet } from '@/components/chat/StrangerDetails';
 import { useAgeGate } from '@/components/chat/AgeGate';
-import { RemoteAudio, useLocalMedia } from '@/components/chat/media';
+import { PermissionHelp, RemoteAudio, useLocalMedia } from '@/components/chat/media';
 import { useCallConnection } from '@/components/chat/rtc';
-import { CallChatPanel, CallDock, useCallChat } from '@/components/chat/call';
+import { CallChatPanel, CallDock, CallQualityBadge, useCallChat, useCallRecovery } from '@/components/chat/call';
 import { colors, glass, gradients, radius, shadow } from '@/theme';
 import { useBreakpoint, useElapsed, useMatchSession } from '@/hooks';
 import { useAppStore } from '@/store/useAppStore';
@@ -124,6 +124,8 @@ export default function VoiceChatScreen() {
     session.next();
   }, [session]);
 
+  useCallRecovery({ status, stranger, state: call.state, onNext: next });
+
   const start = () => guard(() => session.start());
 
   useEffect(() => {
@@ -162,7 +164,7 @@ export default function VoiceChatScreen() {
             <View style={styles.tips}>
               {[
                 { icon: 'headphones' as const, t: 'Use earphones', d: 'Cuts echo and keeps the call private.' },
-                { icon: 'mic' as const, t: 'Mic only', d: 'We ask for your microphone when you start. Never the camera.' },
+                { icon: 'mic' as const, t: 'Mic only', d: 'When you tap Start, your browser asks for the microphone. Tap Allow. We never use the camera here.' },
                 { icon: 'message-square' as const, t: 'Type too', d: 'Open the side chat any time during the call.' },
               ].map((x) => (
                 <View key={x.t} style={styles.tip}>
@@ -224,10 +226,15 @@ export default function VoiceChatScreen() {
                     {timer.label}
                   </AppText>
                   <StrangerDetails stranger={stranger!} dark />
+                  {stranger!.roomId ? (
+                    <View style={{ marginTop: 8 }}>
+                      <CallQualityBadge state={call.state} quality={call.quality} />
+                    </View>
+                  ) : null}
                   {media.status === 'denied' ? (
-                    <AppText size={13} color="#FCA5A5" align="center" style={{ marginTop: 6 }}>
-                      Mic blocked, so they can’t hear you. Allow mic access in your browser.
-                    </AppText>
+                    <View style={{ marginTop: 10, maxWidth: 420, width: '100%' }}>
+                      <PermissionHelp what="mic" onRetry={media.retry} dark />
+                    </View>
                   ) : null}
                 </View>
               </>

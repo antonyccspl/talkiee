@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { Animated, Easing, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,17 +7,35 @@ import { AppText } from '@/components/ui/Text';
 import { LogoMark } from '@/components/ui/Logo';
 import { colors } from '@/theme';
 import { Stranger } from '@/services/types';
+import type { CallState } from './rtc';
 
-type MediaStatus = 'idle' | 'requesting' | 'ready' | 'denied' | 'unsupported';
+/** consent = waiting for the user to tap "Allow" on our explainer before the browser asks. */
+type MediaStatus = 'idle' | 'consent' | 'requesting' | 'ready' | 'denied' | 'unsupported';
+
+/** Has this site already been given camera (and mic) access? Unknown/unsupported counts as no. */
+async function alreadyAllowed(video: boolean, audio: boolean): Promise<boolean> {
+  const perms = (globalThis as any).navigator?.permissions;
+  if (!perms?.query) return false;
+  try {
+    const names = [video && 'camera', audio && 'microphone'].filter(Boolean) as string[];
+    const results = await Promise.all(names.map((name) => perms.query({ name })));
+    return results.every((r: any) => r.state === 'granted');
+  } catch {
+    return false; // e.g. Firefox doesn't support querying camera permission
+  }
+}
 
 /**
  * Local camera/mic (web: getUserMedia), attached to the call's RTCPeerConnection.
  * Only held while the screen is focused: the router keeps screens mounted in the background when
  * another page is opened, so the camera/mic would otherwise stay on (browser's red dot) after leaving.
  */
-export function useLocalMedia({ video, audio, enabled: wanted = true }: { video: boolean; audio: boolean; enabled?: boolean }) {
+export function useLocalMedia({ video, audio, enabled: wanted = true, askFirst = false }: { video: boolean; audio: boolean; enabled?: boolean; askFirst?: boolean }) {
   const focused = useIsFocused();
-  const enabled = wanted && focused;
+  // askFirst: explain why we need the camera before the browser's own prompt appears (a cold
+  // browser prompt gets denied far more often). Skipped when access was already granted.
+  const [consent, setConsent] = useState<'unknown' | 'needed' | 'given'>(askFirst ? 'unknown' : 'given');
+  const enabled = wanted && focused && consent === 'given';
   const [stream, setStream] = useState<any>(null);
   const [status, setStatus] = useState<MediaStatus>('idle');
   const [micOn, setMicOn] = useState(true);
@@ -75,8 +93,30 @@ export function useLocalMedia({ video, audio, enabled: wanted = true }: { video:
     };
   }, [acquire, enabled, supported]);
 
+  useEffect(() => {
+    if (consent !== 'unknown' || !supported) return;
+    let cancelled = false;
+    alreadyAllowed(video, audio).then((ok) => {
+      if (!cancelled) setConsent(ok ? 'given' : 'needed');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [consent, supported, video, audio]);
+
+  /** The user agreed on our explainer (or pressed Start): now let the browser ask. */
+  const allow = useCallback(() => setConsent('given'), []);
+
   // 'idle' while enabled means the request in the effect above is still pending.
-  const shownStatus: MediaStatus = !supported ? 'unsupported' : enabled && status === 'idle' ? 'requesting' : status;
+  const shownStatus: MediaStatus = !supported
+    ? 'unsupported'
+    : consent === 'needed'
+      ? 'consent'
+      : consent === 'unknown' && wanted
+        ? 'requesting'
+        : enabled && status === 'idle'
+          ? 'requesting'
+          : status;
 
   const toggleMic = () => {
     const next = !micOn;
@@ -91,7 +131,7 @@ export function useLocalMedia({ video, audio, enabled: wanted = true }: { video:
     setCamOn(next);
   };
 
-  return { stream, status: shownStatus, micOn, camOn, toggleMic, toggleCam, retry };
+  return { stream, status: shownStatus, micOn, camOn, toggleMic, toggleCam, retry, allow };
 }
 
 export function LocalVideo({ stream, mirrored = true, style }: { stream: any; mirrored?: boolean; style?: any }) {
@@ -153,12 +193,39 @@ export function SelfTile({ media, style, small }: { media: ReturnType<typeof use
   if (media.status === 'requesting') {
     msg = 'Starting camera…';
     icon = 'video';
+  } else if (media.status === 'consent') {
+    msg = 'Camera not started yet';
+    icon = 'video';
   } else if (media.status === 'denied') {
-    msg = 'Camera blocked — allow access in your browser';
+    msg = 'Camera blocked: see the steps below';
     icon = 'alert-circle';
   } else if (media.status === 'unsupported') {
     msg = 'Camera not available on this device';
     icon = 'video-off';
+  }
+
+  if (media.status === 'consent' && !small) {
+    return (
+      <View style={[styles.tile, style]}>
+        <View style={styles.center}>
+          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(52,211,153,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+            <Feather name="video" size={28} color="#6EE7B7" />
+          </View>
+          <AppText weight="extrabold" size={17} color={colors.white} align="center" style={{ marginTop: 14 }}>
+            Turn on your camera
+          </AppText>
+          <AppText size={13} color="rgba(255,255,255,0.7)" align="center" style={{ marginTop: 6, maxWidth: 300 }}>
+            So the person you match with can see and hear you. Your browser will ask next: tap Allow. Nothing is recorded.
+          </AppText>
+          <Pressable onPress={media.allow} style={styles.allowBtn} accessibilityRole="button">
+            <Feather name="check" size={16} color={colors.white} />
+            <AppText weight="bold" color={colors.white} size={14}>
+              Allow camera & mic
+            </AppText>
+          </Pressable>
+        </View>
+      </View>
+    );
   }
 
   return (
@@ -197,7 +264,7 @@ export function StrangerTile({
   style?: StyleProp<ViewStyle>;
   speaking?: boolean;
   remoteStream?: any;
-  callState?: 'idle' | 'connecting' | 'connected' | 'failed';
+  callState?: CallState;
 }) {
   const breathe = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
@@ -236,7 +303,9 @@ export function StrangerTile({
           {!stranger.roomId
             ? 'Live video (demo feed)'
             : callState === 'failed'
-              ? 'Could not connect video. Try Next.'
+              ? 'Couldn’t connect. Finding someone new…'
+              : callState === 'reconnecting'
+                ? 'Connection dropped. Reconnecting…'
               : Platform.OS !== 'web'
                 ? 'Video calls work on the website for now'
                 : 'Connecting video…'}
@@ -254,6 +323,8 @@ export function StrangerTile({
 }
 
 const styles = StyleSheet.create({
+  help: { gap: 8, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  allowBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999, backgroundColor: colors.primary },
   tile: { backgroundColor: colors.stage, borderRadius: 20, overflow: 'hidden', position: 'relative' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 16 },
   label: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, maxWidth: 260 },
@@ -263,3 +334,62 @@ const styles = StyleSheet.create({
   tl: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.85 },
   tr: { position: 'absolute', right: 14, top: 14, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
 });
+
+/** Steps to turn camera/mic access back on, for the browser the person is actually using. */
+export function permissionSteps(what: 'camera' | 'mic'): string[] {
+  const ua = String((globalThis as any).navigator?.userAgent ?? '');
+  const thing = what === 'camera' ? 'Camera and Microphone' : 'Microphone';
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return [
+      'Tap “aA” (or the page icon) at the left of the address bar.',
+      `Choose Website Settings and set ${thing} to Allow.`,
+      'Reload this page. Still blocked? Settings app → Safari → ' + (what === 'camera' ? 'Camera / Microphone' : 'Microphone') + ' → Allow.',
+    ];
+  }
+  if (/Android/i.test(ua)) {
+    return [
+      'Tap the settings icon (or lock) at the left of the address bar.',
+      `Tap Permissions and turn on ${thing}.`,
+      'Reload this page. Still blocked? Phone Settings → Apps → your browser → Permissions.',
+    ];
+  }
+  if (/Firefox/i.test(ua)) {
+    return ['Click the crossed-out camera/mic icon in the address bar.', 'Remove the “Blocked” setting.', 'Reload the page and choose Allow.'];
+  }
+  return [
+    'Click the lock / settings icon at the left of the address bar.',
+    `Set ${thing} to Allow.`,
+    'Reload the page. Also check that no other app (Zoom, Teams, Meet) is using the ' + (what === 'camera' ? 'camera.' : 'mic.'),
+  ];
+}
+
+export function PermissionHelp({ what, onRetry, dark }: { what: 'camera' | 'mic'; onRetry?: () => void; dark?: boolean }) {
+  const steps = permissionSteps(what);
+  const ink = dark ? colors.white : colors.ink;
+  const sub = dark ? 'rgba(255,255,255,0.75)' : colors.text;
+  return (
+    <View style={[styles.help, dark && { backgroundColor: 'rgba(0,0,0,0.35)', borderColor: 'rgba(255,255,255,0.15)' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Feather name="alert-circle" size={16} color={colors.danger} />
+        <AppText weight="bold" size={14} color={ink}>
+          {what === 'camera' ? 'Camera / mic access is blocked' : 'Microphone access is blocked'}
+        </AppText>
+      </View>
+      {steps.map((s, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
+          <AppText size={13} weight="bold" color={colors.primary}>
+            {i + 1}.
+          </AppText>
+          <AppText size={13} color={sub} style={{ flex: 1 }}>
+            {s}
+          </AppText>
+        </View>
+      ))}
+      {onRetry ? (
+        <AppText size={13} weight="bold" color={colors.primary} onPress={onRetry}>
+          I’ve allowed it, try again
+        </AppText>
+      ) : null}
+    </View>
+  );
+}

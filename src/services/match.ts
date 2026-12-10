@@ -26,8 +26,12 @@ export interface MatchOptions {
   blocked: string[];
 }
 
-/** The server refused to match this user (they are banned). */
-export class BannedError extends Error {}
+/** The server refused to start a chat; the message says why and can be shown as-is. */
+export class MatchRefusedError extends Error {}
+/** The user is banned or suspended. */
+export class BannedError extends MatchRefusedError {}
+/** Too many new chats in a minute (skip spam): try again shortly. */
+export class SlowDownError extends MatchRefusedError {}
 
 export interface MatchSearch {
   promise: Promise<Stranger>;
@@ -132,6 +136,10 @@ function findRealMatch(opts: MatchOptions): MatchSearch {
         if (e?.hint === 'talkiee_banned' || e?.message === 'banned') {
           cancelled = true;
           return reject(new BannedError('Your account can’t start chats right now. If you think this is a mistake, contact support from Help → Contact support.'));
+        }
+        if (e?.hint === 'talkiee_slow_down' || e?.message === 'slow down') {
+          cancelled = true;
+          return reject(new SlowDownError('You’re skipping very fast. Take a short break and try again in a minute.'));
         }
         if (__DEV__) console.warn('[match] find_match failed', e);
       }

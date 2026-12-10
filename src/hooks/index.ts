@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { presenceService } from '@/services/presence';
-import { BannedError, findMatch } from '@/services/match';
+import { findMatch, MatchRefusedError } from '@/services/match';
 import { joinRoom } from '@/services/room';
 import { ChatMode, Stranger } from '@/services/types';
 import { selectIsPremium, useAppStore } from '@/store/useAppStore';
@@ -92,7 +92,7 @@ export function useMatchSession(mode: ChatMode) {
           setStatus('connected');
         })
         .catch((e) => {
-          if (searchRef.current !== handle || !(e instanceof BannedError)) return;
+          if (searchRef.current !== handle || !(e instanceof MatchRefusedError)) return;
           searchRef.current = null;
           setStatus('idle');
           useAppStore.getState().toast(e.message, 'error');

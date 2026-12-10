@@ -1,6 +1,7 @@
 // Support requests ("tickets"). Replaces the old support@/safety@/privacy@ emails.
 // Users (guests included, via their anonymous session) create a ticket and see replies from the
 // Talkiee team here; the team answers from the admin portal. Without Supabase it's a local mock.
+import { useSyncExternalStore } from 'react';
 import { ensureSession, supabase } from '@/lib/supabase';
 
 export type SupportCategory = 'account' | 'billing' | 'safety' | 'privacy' | 'bug' | 'other';
@@ -128,7 +129,7 @@ export const supportService = {
     if (error) throw new SupportError('Could not load this request.');
     if (!t) return null;
     const ticket = toTicket(t as TicketRow);
-    if (ticket.unread) void supabase.rpc('mark_support_ticket_seen', { p_ticket: id });
+    if (ticket.unread) void supabase.rpc('mark_support_ticket_seen', { p_ticket: id }).then(() => refreshSupportUnread(), () => {});
     return {
       ticket: { ...ticket, unread: false },
       messages: (msgs ?? []).map((m: any) => ({ id: m.id, sender: m.sender, body: m.body, createdAt: m.created_at })),
@@ -145,3 +146,53 @@ export const supportService = {
     if (error) throw friendly(error, 'Could not send your reply. Please try again.');
   },
 };
+
+// ---- Unread replies badge ----
+// How many of this person's requests have a team reply they haven't opened yet. Polled every
+// minute while the app is open; never creates a session (visitors who never chatted have none).
+let unreadCount = 0;
+const unreadListeners = new Set<() => void>();
+let unreadTimer: ReturnType<typeof setInterval> | null = null;
+
+export async function refreshSupportUnread() {
+  if (!supabase) return;
+  try {
+    const { data: session } = await supabase.auth.getSession();
+    let n = 0;
+    if (session.session) {
+      const { data } = await supabase
+        .from('support_tickets')
+        .select('last_admin_at, user_seen_at')
+        .eq('user_id', session.session.user.id)
+        .not('last_admin_at', 'is', null)
+        .limit(50);
+      n = (data ?? []).filter((r: any) => r.last_admin_at > r.user_seen_at).length;
+    }
+    if (n !== unreadCount) {
+      unreadCount = n;
+      unreadListeners.forEach((l) => l());
+    }
+  } catch {
+    // offline: keep the last value
+  }
+}
+
+function subscribeUnread(l: () => void) {
+  unreadListeners.add(l);
+  if (!unreadTimer) {
+    void refreshSupportUnread();
+    unreadTimer = setInterval(refreshSupportUnread, 60000);
+  }
+  return () => {
+    unreadListeners.delete(l);
+    if (!unreadListeners.size && unreadTimer) {
+      clearInterval(unreadTimer);
+      unreadTimer = null;
+    }
+  };
+}
+
+/** Number of support requests with an unread reply from the Talkiee team. */
+export function useSupportUnread(): number {
+  return useSyncExternalStore(subscribeUnread, () => unreadCount, () => unreadCount);
+}

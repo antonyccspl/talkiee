@@ -15,6 +15,7 @@ import { maskPhone } from '@/services/auth';
 import { UI_LANGUAGES } from '@/data/india';
 import { formatINR } from '@/data/plans';
 import { useCheapestPlan } from '@/services/plans';
+import { useSupportUnread } from '@/services/support';
 
 type Icon = keyof typeof Feather.glyphMap;
 const CHAT_NAV: { label: string; href: string; icon: Icon; short: string }[] = [
@@ -47,13 +48,13 @@ export function OnlineBadge({ dark, compact }: { dark?: boolean; compact?: boole
     <View style={[styles.online, dark && { backgroundColor: 'rgba(52,211,153,0.12)', borderColor: 'rgba(52,211,153,0.25)' }]}>
       <PulseDot />
       <AppText size={12} weight="bold" color={dark ? '#6EE7B7' : colors.success}>
-        {compact ? `${(count / 1000).toFixed(1)}k` : count.toLocaleString('en-IN')} online
+        {compact && count >= 1000 ? `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k` : count.toLocaleString('en-IN')} online
       </AppText>
     </View>
   );
 }
 
-function SidebarItem({ label, icon, active, collapsed, onPress }: { label: string; icon: Icon; active: boolean; collapsed: boolean; onPress: () => void }) {
+function SidebarItem({ label, icon, active, collapsed, onPress, badge }: { label: string; icon: Icon; active: boolean; collapsed: boolean; onPress: () => void; badge?: number }) {
   return (
     <Pressable
       onPress={onPress}
@@ -67,11 +68,21 @@ function SidebarItem({ label, icon, active, collapsed, onPress }: { label: strin
       ]}
     >
       {active && !collapsed ? <View style={styles.sideActiveBar} /> : null}
-      <Feather name={icon} size={19} color={active ? '#6EE7B7' : 'rgba(255,255,255,0.7)'} />
+      <View>
+        <Feather name={icon} size={19} color={active ? '#6EE7B7' : 'rgba(255,255,255,0.7)'} />
+        {badge && collapsed ? <View style={styles.dotBadge} /> : null}
+      </View>
       {!collapsed ? (
-        <AppText weight={active ? 'bold' : 'semibold'} size={14} color={active ? colors.white : 'rgba(255,255,255,0.75)'}>
+        <AppText weight={active ? 'bold' : 'semibold'} size={14} color={active ? colors.white : 'rgba(255,255,255,0.75)'} style={{ flex: 1 }}>
           {label}
         </AppText>
+      ) : null}
+      {badge && !collapsed ? (
+        <View style={styles.countBadge}>
+          <AppText size={11} weight="extrabold" color={colors.white}>
+            {badge}
+          </AppText>
+        </View>
       ) : null}
     </Pressable>
   );
@@ -85,6 +96,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
   const openPremium = useAppStore((s) => s.openPremium);
   const premium = useIsPremium();
   const cheapest = useCheapestPlan();
+  const unread = useSupportUnread();
 
   return (
     <View style={[styles.sidebar, { width: collapsed ? layout.sidebarCollapsed : layout.sidebar }]}>
@@ -120,6 +132,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
         {EXPLORE_NAV.map((n) => (
           <SidebarItem key={n.href} label={n.label} icon={n.icon} collapsed={collapsed} active={isActive(pathname, n.href)} onPress={() => router.navigate(n.href as any)} />
         ))}
+        <SidebarItem label={unread ? 'Support replied' : 'Support'} icon="inbox" collapsed={collapsed} active={isActive(pathname, '/support')} badge={unread} onPress={() => router.navigate('/support')} />
       </View>
 
       <View style={{ flex: 1 }} />
@@ -170,11 +183,18 @@ function MobileTopBar() {
   const router = useRouter();
   const premium = useIsPremium();
   const openPremium = useAppStore((s) => s.openPremium);
+  const unread = useSupportUnread();
   return (
     <View style={styles.topBar}>
       <Logo size={28} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <OnlineBadge compact />
+        {unread ? (
+          <Pressable onPress={() => router.navigate('/support')} style={[styles.topIcon, { backgroundColor: colors.primarySoft }]} accessibilityLabel={`${unread} new support ${unread === 1 ? 'reply' : 'replies'}`}>
+            <Feather name="inbox" size={18} color={colors.primary} />
+            <View style={styles.dotBadge} />
+          </Pressable>
+        ) : null}
         <Pressable onPress={() => (premium ? router.navigate('/account') : openPremium('general'))} style={styles.topIcon} accessibilityLabel="Premium">
           <Feather name="award" size={18} color={colors.gold} />
         </Pressable>
@@ -189,11 +209,12 @@ function BottomTabs() {
   const [more, setMore] = useState(false);
   const user = useAppStore((s) => s.user);
   const moreActive = !CHAT_NAV.some((n) => isActive(pathname, n.href));
+  const unread = useSupportUnread();
 
   const moreLinks: { label: string; href: string; icon: Icon }[] = [
     { label: user ? 'My account' : 'Sign in with mobile', href: user ? '/account' : '/login', icon: user ? 'user' : 'smartphone' },
     ...EXPLORE_NAV,
-    { label: 'Contact support', href: '/support', icon: 'life-buoy' },
+    { label: unread ? `Support · ${unread} new ${unread === 1 ? 'reply' : 'replies'}` : 'Contact support', href: '/support', icon: unread ? 'inbox' : 'life-buoy' },
     { label: 'Send feedback', href: '/feedback', icon: 'message-square' },
     { label: 'Terms & privacy', href: '/legal/terms', icon: 'file-text' },
   ];
@@ -217,6 +238,7 @@ function BottomTabs() {
         <Pressable onPress={() => setMore(true)} style={styles.tab} accessibilityLabel="More">
           <View style={[styles.tabIcon, moreActive && { backgroundColor: colors.primarySoft }]}>
             <Feather name="grid" size={19} color={moreActive ? colors.primary : colors.muted} />
+            {unread ? <View style={styles.dotBadge} /> : null}
           </View>
           <AppText size={11} weight={moreActive ? 'bold' : 'semibold'} color={moreActive ? colors.primary : colors.muted}>
             More
@@ -417,6 +439,8 @@ const styles = StyleSheet.create({
   acctAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(52,211,153,0.14)', alignItems: 'center', justifyContent: 'center' },
   online: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.successSoft, borderWidth: 1, borderColor: colors.successBorder },
   topBar: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderColor: colors.border },
+  dotBadge: { position: 'absolute', top: -2, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.white },
+  countBadge: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   topIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', height: 66, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border, paddingHorizontal: 6, ...shadow(2) },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },

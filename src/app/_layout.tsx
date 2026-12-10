@@ -19,6 +19,10 @@ import { AppShell } from '@/components/layout/SiteChrome';
 import { FiltersSheet } from '@/components/chat/MatchSetup';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuthSync } from '@/hooks/useAuthSync';
+import { installErrorLogging, logError } from '@/services/errorLog';
+import { InstallPrompt } from '@/components/layout/InstallPrompt';
+import { AppText } from '@/components/ui/Text';
+import { Button } from '@/components/ui/Button';
 
 const GLOBAL_CSS = `
   html, body, #root { height: 100%; background: ${colors.bg}; }
@@ -35,6 +39,28 @@ const GLOBAL_CSS = `
   *::-webkit-scrollbar-thumb { background: ${colors.borderStrong}; border-radius: 8px; }
 `;
 
+/** Shown instead of a blank page when a screen crashes; the crash is reported to the admin portal. */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => {
+    logError('screen_crash', error.message, { stack: String(error.stack ?? '').slice(0, 1500) });
+  }, [error]);
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: colors.bg }}>
+      <LogoMark size={48} />
+      <AppText variant="title" align="center">
+        Something went wrong on this page
+      </AppText>
+      <AppText variant="body" align="center" style={{ maxWidth: 360 }}>
+        We’ve been notified. Try again, or go back to the home page.
+      </AppText>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button label="Try again" onPress={() => void retry()} />
+        <Button label="Home" variant="secondary" onPress={() => ((globalThis as any).location ? ((globalThis as any).location.href = '/') : undefined)} />
+      </View>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
@@ -47,6 +73,7 @@ export default function RootLayout() {
   useAuthSync(hydrated);
 
   useEffect(() => {
+    installErrorLogging();
     if (Platform.OS !== 'web') return;
     const doc = (globalThis as any).document;
     if (!doc || doc.getElementById('talkiee-global')) return;
@@ -90,6 +117,7 @@ export default function RootLayout() {
       </AppShell>
       <FiltersSheet />
       <PremiumModal />
+      <InstallPrompt />
       <Toaster />
     </SafeAreaProvider>
   );

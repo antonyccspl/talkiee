@@ -116,7 +116,7 @@ Each service file has a comment describing its real implementation:
 | `presence.ts` | ✅ Done: Realtime Presence channel `online` |
 | `match.ts` | ✅ Done: `find_match()` RPC (polled every 2s), atomic pairing into `rooms` |
 | `chat.ts` / `room.ts` | ✅ Done: private Realtime channel `room:<id>` (messages, typing, presence, WebRTC signalling) |
-| `media.tsx` / `rtc.ts` | ✅ Web: `RTCPeerConnection` with STUN; set `EXPO_PUBLIC_TURN_*` for a TURN relay. Native needs react-native-webrtc |
+| `media.tsx` / `rtc.ts` | ✅ Web: `RTCPeerConnection`; TURN relay credentials from the `turn-credentials` Edge Function (Cloudflare, secrets `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`). 20s connect timeout, ICE restart on drops, quality indicator, failures logged to `client_errors`. Native needs react-native-webrtc |
 | `payment.ts` | ✅ Cashfree: `create-order` → Cashfree checkout popup → `verify-order` / signed `cashfree-webhook` → `fulfill_order()` writes `subscriptions` + `payments` once. Auto-renew (Cashfree Subscriptions) is not built |
 | `moderation.ts` | ✅ Tables done (insert-only RLS). Still to do: AI frame/text moderation |
 

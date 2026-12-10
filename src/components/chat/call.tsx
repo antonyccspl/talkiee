@@ -6,8 +6,11 @@ import { colors, fonts, glass, radius, shadow } from '@/theme';
 import { ChatMessage, Stranger } from '@/services/types';
 import { ChatConnection, connectChat } from '@/services/chat';
 import { uid } from '@/data/names';
+import { filterMessage } from '@/services/safetyFilter';
+import { useAppStore } from '@/store/useAppStore';
 import { useBreakpoint } from '@/hooks';
 import { MessageBubble, TypingIndicator } from './TextChatParts';
+import { CallQuality, CallState, prefetchIceServers } from './rtc';
 
 /** Floating glass dock used on video & voice calls. */
 export function CallDock({
@@ -130,7 +133,9 @@ export function useCallChat(stranger: Stranger | null, open: boolean) {
   const send = (text: string) => {
     const t = text.trim();
     if (!t) return;
-    const m: ChatMessage = { id: uid('m_'), from: 'me', kind: 'text', text: t, createdAt: Date.now() };
+    const f = filterMessage(t);
+    if (f.hidContact) useAppStore.getState().toast('Links, numbers and contact IDs are hidden to keep chats anonymous and safe.');
+    const m: ChatMessage = { id: uid('m_'), from: 'me', kind: 'text', text: f.text, createdAt: Date.now() };
     setMessages((p) => [...p, m]);
     bot.current?.onUserMessage(m);
   };
@@ -199,5 +204,56 @@ const styles = StyleSheet.create({
   panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, borderBottomWidth: 1, borderColor: colors.border },
   panelInput: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 1, borderColor: colors.border },
   input: { flex: 1, height: 42, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, fontFamily: fonts.medium, fontSize: 14, color: colors.ink, minWidth: 0 },
+  quality: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
   send: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 });
+
+/**
+ * Real calls only: fetch relay credentials while searching, and when a call can't connect (or drops
+ * for good) tell the user and move on to someone new instead of leaving a black screen.
+ */
+export function useCallRecovery({ status, stranger, state, onNext }: { status: string; stranger: Stranger | null; state: CallState; onNext: () => void }) {
+  const toast = useAppStore((s) => s.toast);
+  const nextRef = useRef(onNext);
+  useEffect(() => {
+    nextRef.current = onNext;
+  }, [onNext]);
+  useEffect(() => {
+    if (status === 'searching') prefetchIceServers();
+  }, [status]);
+  const roomId = stranger?.roomId;
+  useEffect(() => {
+    if (state !== 'failed' || !roomId) return;
+    toast('Couldn’t connect to this person (their network may be blocking calls). Finding someone new…');
+    const t = setTimeout(() => nextRef.current(), 2500);
+    return () => clearTimeout(t);
+  }, [state, roomId, toast]);
+}
+
+const QUALITY: Record<'good' | 'weak' | 'poor', { label: string; color: string; bars: number }> = {
+  good: { label: 'Good connection', color: '#6EE7B7', bars: 3 },
+  weak: { label: 'Weak connection', color: '#FCD34D', bars: 2 },
+  poor: { label: 'Poor connection', color: '#FCA5A5', bars: 1 },
+};
+
+/** Small signal-bars pill shown during real calls. */
+export function CallQualityBadge({ state, quality, compact }: { state: CallState; quality: CallQuality; compact?: boolean }) {
+  if (state === 'idle' || state === 'failed') return null;
+  const q = state === 'reconnecting' ? QUALITY.poor : quality ? QUALITY[quality] : null;
+  const label = state === 'connecting' ? 'Connecting…' : state === 'reconnecting' ? 'Reconnecting…' : q?.label ?? 'Connected';
+  const color = q?.color ?? 'rgba(255,255,255,0.7)';
+  return (
+    <View style={[styles.quality, glass(true)]} accessibilityLabel={label}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 }}>
+        {[1, 2, 3].map((b) => (
+          <View key={b} style={{ width: 3, height: 4 + b * 3, borderRadius: 1, backgroundColor: q && b <= q.bars && state === 'connected' ? color : 'rgba(255,255,255,0.25)' }} />
+        ))}
+      </View>
+      {!compact || state !== 'connected' || quality !== 'good' ? (
+        <AppText size={11} weight="bold" color={color}>
+          {label}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}

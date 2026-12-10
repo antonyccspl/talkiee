@@ -1,5 +1,6 @@
 // POST { orderId } -> { status: 'paid' | 'pending' | 'expired' }
 // Asks Cashfree for the real order status (never trusts the browser) and grants Premium once paid.
+// Users can check their own orders; admins (public.admins) can recheck anyone's from the admin portal.
 import { adminClient, callerUser, corsHeaders, fail, json } from '../_shared/common.ts';
 import { cashfree, cashfreeConfigured, describePayment } from '../_shared/cashfree.ts';
 
@@ -18,7 +19,10 @@ Deno.serve(async (req) => {
   } catch {
     return fail('Invalid request.');
   }
-  const { data: order } = await admin.from('orders').select('id,status').eq('id', orderId).eq('user_id', user.id).maybeSingle();
+  const { data: isAdmin } = await admin.from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
+  let query = admin.from('orders').select('id,status').eq('id', orderId);
+  if (!isAdmin) query = query.eq('user_id', user.id);
+  const { data: order } = await query.maybeSingle();
   if (!order) return fail('Order not found.', 404);
   if (order.status === 'paid') return json({ status: 'paid' });
 

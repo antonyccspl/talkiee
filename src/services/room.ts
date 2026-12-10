@@ -6,6 +6,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { uid } from '@/data/names';
 import { ChatMessage, MessageKind } from './types';
+import { filterMessage } from './safetyFilter';
 
 export type Signal =
   | { type: 'hello' }
@@ -63,7 +64,7 @@ function sanitize(raw: any, roomId: string): ChatMessage | null {
     id: uid('m_'),
     from: 'stranger',
     kind: raw.kind,
-    text: typeof raw.text === 'string' ? raw.text.slice(0, 2000) : undefined,
+    text: typeof raw.text === 'string' ? filterMessage(raw.text.slice(0, 2000)).text : undefined,
     sticker: typeof raw.sticker === 'string' ? raw.sticker.slice(0, 16) : undefined,
     durationSec: typeof raw.durationSec === 'number' ? Math.min(Math.max(0, raw.durationSec), 600) : undefined,
     mediaPath,
@@ -168,7 +169,7 @@ export function joinRoom(roomId: string, handlers: RoomHandlers): RoomConnection
     sendMessage: (m) => {
       const { kind, text, sticker, durationSec, mediaPath } = m;
       entry.lastTypingSent = 0;
-      send(entry, 'msg', { kind, text, sticker, durationSec, mediaPath });
+      send(entry, 'msg', { kind, text: text === undefined ? undefined : filterMessage(text).text, sticker, durationSec, mediaPath });
     },
     setTyping: (on) => {
       const now = Date.now();

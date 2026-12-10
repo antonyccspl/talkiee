@@ -8,9 +8,9 @@ import { SearchingView } from '@/components/chat/Searching';
 import { ReportSheet } from '@/components/chat/ReportSheet';
 import { StrangerDetails, StrangerProfileSheet } from '@/components/chat/StrangerDetails';
 import { useAgeGate } from '@/components/chat/AgeGate';
-import { SelfTile, StrangerTile, useLocalMedia } from '@/components/chat/media';
+import { PermissionHelp, SelfTile, StrangerTile, useLocalMedia } from '@/components/chat/media';
 import { useCallConnection } from '@/components/chat/rtc';
-import { CallChatPanel, CallDock, useCallChat } from '@/components/chat/call';
+import { CallChatPanel, CallDock, CallQualityBadge, useCallChat, useCallRecovery } from '@/components/chat/call';
 import { colors, glass, radius, shadow } from '@/theme';
 import { useBreakpoint, useElapsed, useMatchSession } from '@/hooks';
 import { useAppStore } from '@/store/useAppStore';
@@ -19,7 +19,7 @@ export default function VideoChatScreen() {
   const { isMobile, isDesktop, width } = useBreakpoint();
   const session = useMatchSession('video');
   const { status, stranger } = session;
-  const media = useLocalMedia({ video: true, audio: true });
+  const media = useLocalMedia({ video: true, audio: true, askFirst: true });
   const { guard, modal: ageModal } = useAgeGate();
   const toast = useAppStore((s) => s.toast);
   const [reportOpen, setReportOpen] = useState(false);
@@ -55,7 +55,14 @@ export default function VideoChatScreen() {
     session.next();
   }, [session]);
 
-  const start = () => guard(() => session.start());
+  useCallRecovery({ status, stranger, state: call.state, onNext: next });
+
+  // Pressing Start is a clear yes to the camera, even if the explainer button wasn't tapped.
+  const start = () =>
+    guard(() => {
+      media.allow();
+      session.start();
+    });
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -81,7 +88,7 @@ export default function VideoChatScreen() {
                 <View style={[styles.glassPill, glass(true)]}>
                   <View style={[styles.liveDot, { backgroundColor: media.status === 'ready' ? colors.successDot : colors.accent }]} />
                   <AppText size={12} weight="bold" color={colors.white}>
-                    {media.status === 'ready' ? 'Camera ready' : media.status === 'requesting' ? 'Connecting camera…' : 'Camera unavailable'}
+                    {media.status === 'ready' ? 'Camera ready' : media.status === 'requesting' ? 'Connecting camera…' : media.status === 'consent' ? 'Camera off' : 'Camera unavailable'}
                   </AppText>
                 </View>
               </View>
@@ -93,12 +100,7 @@ export default function VideoChatScreen() {
               </View>
             </View>
             {media.status === 'denied' ? (
-              <AppText variant="small" color={colors.danger}>
-                Camera/mic access is blocked. Allow it from the icon in your browser’s address bar, or use Voice or Text chat.{' '}
-                <AppText variant="small" weight="bold" color={colors.primary} onPress={media.retry}>
-                  Try again
-                </AppText>
-              </AppText>
+              <PermissionHelp what="camera" onRetry={media.retry} />
             ) : (
               <AppText variant="small">Check your lighting and framing. Only you can see this preview until you match.</AppText>
             )}
@@ -155,12 +157,19 @@ export default function VideoChatScreen() {
               </View>
             )}
             {status === 'connected' ? (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                {stranger?.roomId && !isMobile ? <CallQualityBadge state={call.state} quality={call.quality} /> : null}
                 <IconButton icon="info" variant="glass" size={42} label="Stranger info" onPress={() => setProfileOpen(true)} />
                 <IconButton icon="flag" variant="glass" size={42} label="Report" onPress={() => setReportOpen(true)} />
               </View>
             ) : null}
           </View>
+
+          {status === 'connected' && stranger?.roomId && isMobile ? (
+            <View style={styles.qualityMobile}>
+              <CallQualityBadge state={call.state} quality={call.quality} compact />
+            </View>
+          ) : null}
 
           {/* Self view */}
           <View style={[styles.pip, { width: pipW, height: pipH, bottom: isMobile ? 104 : 112 }]}>
@@ -221,6 +230,7 @@ const styles = StyleSheet.create({
   topOverlay: { position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   whoCard: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.lg, flexShrink: 1, maxWidth: 440 },
   timer: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: 'rgba(52,211,153,0.14)' },
+  qualityMobile: { position: 'absolute', top: 72, left: 14 },
   pip: { position: 'absolute', right: 16, borderRadius: 18, borderWidth: 2, borderColor: 'rgba(255,255,255,0.35)', overflow: 'hidden', ...shadow(3) },
   dockWrap: { position: 'absolute', left: 0, right: 0, bottom: 20, alignItems: 'center' },
   mobileChat: { position: 'absolute', left: 10, right: 10, bottom: 96, height: 300 },
