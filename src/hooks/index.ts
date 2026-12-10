@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { presenceService } from '@/services/presence';
 import { BannedError, findMatch } from '@/services/match';
 import { joinRoom } from '@/services/room';
@@ -120,6 +121,10 @@ export function useMatchSession(mode: ChatMode) {
   }, []);
 
   useEffect(() => () => cancelSearch(), []);
+
+  // The router keeps chat screens alive in the background when another page is opened, so
+  // unmounting alone isn't enough: leaving the page (blur) ends the search or chat too.
+  useFocusEffect(useCallback(() => () => stop(), [stop]));
 
   // Real rooms: end the chat when the other person leaves, and say bye whenever we leave
   // (Next, Stop, End, or navigating away all move status off 'connected' and run the cleanup).

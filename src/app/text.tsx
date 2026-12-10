@@ -60,6 +60,8 @@ export default function TextChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, stranger?.id]);
 
+  // A chat that ends mid-recording (Next, stranger left, page closed) drops the recording bar too.
+  if (status !== 'connected' && recording !== null) setRecording(null);
   const isRecording = recording !== null;
   useEffect(() => {
     if (!isRecording) return;

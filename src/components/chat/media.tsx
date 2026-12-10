@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Animated, Easing, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppText } from '@/components/ui/Text';
@@ -10,15 +11,21 @@ import { Stranger } from '@/services/types';
 type MediaStatus = 'idle' | 'requesting' | 'ready' | 'denied' | 'unsupported';
 
 /**
- * Local camera/mic. Web uses getUserMedia; native will use react-native-webrtc later.
- * The same MediaStream will be attached to the RTCPeerConnection once Supabase signalling is in.
+ * Local camera/mic (web: getUserMedia), attached to the call's RTCPeerConnection.
+ * Only held while the screen is focused: the router keeps screens mounted in the background when
+ * another page is opened, so the camera/mic would otherwise stay on (browser's red dot) after leaving.
  */
-export function useLocalMedia({ video, audio, enabled = true }: { video: boolean; audio: boolean; enabled?: boolean }) {
+export function useLocalMedia({ video, audio, enabled: wanted = true }: { video: boolean; audio: boolean; enabled?: boolean }) {
+  const focused = useIsFocused();
+  const enabled = wanted && focused;
   const [stream, setStream] = useState<any>(null);
   const [status, setStatus] = useState<MediaStatus>('idle');
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(video);
   const streamRef = useRef<any>(null);
+  // Latest toggle state, applied to a fresh stream when the screen is reopened.
+  const wantMic = useRef(true);
+  const wantCam = useRef(video);
   const supported = Platform.OS === 'web' && !!(globalThis as any).navigator?.mediaDevices?.getUserMedia;
 
   /**
@@ -35,6 +42,8 @@ export function useLocalMedia({ video, audio, enabled = true }: { video: boolean
               s.getTracks().forEach((t: any) => t.stop());
               return;
             }
+            s.getAudioTracks().forEach((t: any) => (t.enabled = wantMic.current));
+            s.getVideoTracks().forEach((t: any) => (t.enabled = wantCam.current));
             streamRef.current = s;
             setStream(s);
             setStatus('ready');
@@ -71,11 +80,13 @@ export function useLocalMedia({ video, audio, enabled = true }: { video: boolean
 
   const toggleMic = () => {
     const next = !micOn;
+    wantMic.current = next;
     streamRef.current?.getAudioTracks?.().forEach((t: any) => (t.enabled = next));
     setMicOn(next);
   };
   const toggleCam = () => {
     const next = !camOn;
+    wantCam.current = next;
     streamRef.current?.getVideoTracks?.().forEach((t: any) => (t.enabled = next));
     setCamOn(next);
   };
