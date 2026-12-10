@@ -102,7 +102,7 @@ export function PremiumModal() {
               </AppText>
             </View>
           ) : null}
-          <AppText variant="small">Cancel any time</AppText>
+          <AppText variant="small">No auto-renew</AppText>
         </View>
       </View>
 
@@ -136,7 +136,7 @@ export function PremiumModal() {
           </AppText>
         ) : null}
         <AppText variant="small" align="center">
-          <Feather name="lock" size={12} /> Secure UPI, card & net banking · Auto-renews, cancel anytime
+          <Feather name="lock" size={12} /> Secure UPI, card & net banking · One-time payment, no auto-renew
         </AppText>
         <Pressable
           onPress={() => {

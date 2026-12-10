@@ -2,7 +2,7 @@
 
 Anonymous text, voice and video chat with strangers across India. This is a web-first build made with Expo (React Native + react-native-web), so a native Android/iOS app can be added later from the same code.
 
-> **Status:** Supabase runs phone OTP sign-in, profiles, guest sessions, matchmaking, text chat, Premium photos/voice notes (Storage), subscriptions (read + auto-renew), blocking, bans, reports, feedback and the online count. Voice/video use browser WebRTC for now (ZEGOCLOUD planned). **Payments are not connected yet (Cashfree planned):** with Supabase on, checkout says payments are coming soon, and Premium can only be granted by an admin (see below). Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
+> **Status:** Supabase runs phone OTP sign-in, profiles, guest sessions, matchmaking, text chat, Premium photos/voice notes (Storage), subscriptions (read + auto-renew), blocking, bans, reports, feedback and the online count. Voice/video use browser WebRTC for now (ZEGOCLOUD planned). **Payments:** Cashfree one-time payments (no auto-renew) through Supabase Edge Functions; each purchase adds a plan period. Without Supabase env vars, every service falls back to its mock, so the app still runs as a demo.
 
 ## Run it
 
@@ -31,14 +31,19 @@ npm run build:web    # static export → dist/
    - Dashboard → Authentication → Sign In / Providers: turn on **Allow anonymous sign-ins** (guests get an anonymous user when they start a chat).
 3. Dashboard → Authentication → Sign In / Providers → **Phone**: enable it and choose **Twilio Verify** (Account SID, Auth Token, Verify Service SID). The Verify service must send 6-digit codes.
 4. For development without SMS cost, add test numbers on the same page in the form `91XXXXXXXXXX=123456` (no `+`) and set "Test OTPs Valid Until". Keep them out of the repo and **remove them before launch**: anyone who knows one can sign in as that user.
-5. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
+5. Cashfree (Edge Functions in [supabase/functions](supabase/functions)):
+   - Run [20261210030000_payments_cashfree.sql](supabase/migrations/20261210030000_payments_cashfree.sql) (`plans`, `orders`, `fulfill_order()`).
+   - Set the secrets yourself (never commit them): `npx supabase secrets set CASHFREE_APP_ID=... CASHFREE_SECRET_KEY=... CASHFREE_ENV=sandbox` (use `production` with live keys), and `SITE_URLS=https://your-site,http://localhost:8081` (where Cashfree may send buyers back).
+   - Deploy: `npx supabase functions deploy <create-order|verify-order|cashfree-webhook> --no-verify-jwt --use-api` (the functions check the user themselves; the webhook checks Cashfree's signature).
+   - In Cashfree, whitelist the site domain. No dashboard webhook is needed: each order sets its own `notify_url`.
+6. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
 
 ## Admin (until there is an admin panel)
 
 Run these in Dashboard → SQL Editor. They bypass RLS, so be careful.
 
 ```sql
--- Grant test Premium to a phone user for 30 days (until Cashfree writes real subscriptions)
+-- Grant Premium to a phone user for 30 days without paying (testing / goodwill)
 insert into subscriptions (user_id, plan_id, status, renews_at, method)
 select id, 'monthly', 'active', now() + interval '30 days', 'Granted by admin'
 from auth.users where phone = '91XXXXXXXXXX';
@@ -63,7 +68,7 @@ Guests are anonymous users, so a banned guest can come back with a new session. 
   - priority matching
   - photo and voice notes
   - seeing a stranger's gender, state and languages
-- **Plans:** ₹149/week, ₹399/month, ₹1,499/year (GST inclusive). They auto-renew and can be cancelled from Account.
+- **Plans:** ₹149/week, ₹399/month, ₹1,499/year (GST inclusive). One-time payments with no auto-renew; buying again extends Premium. Prices charged come from the `plans` table.
 - **18+ gate:** shown once before the first chat.
 
 ## Routes (`src/app`)
@@ -112,7 +117,7 @@ Each service file has a comment describing its real implementation:
 | `match.ts` | ✅ Done: `find_match()` RPC (polled every 2s), atomic pairing into `rooms` |
 | `chat.ts` / `room.ts` | ✅ Done: private Realtime channel `room:<id>` (messages, typing, presence, WebRTC signalling) |
 | `media.tsx` / `rtc.ts` | ✅ Web: `RTCPeerConnection` with STUN; set `EXPO_PUBLIC_TURN_*` for a TURN relay. Native needs react-native-webrtc |
-| `payment.ts` | ⏳ Cashfree: an Edge Function creates the order/subscription; a webhook verifies it and writes `subscriptions`/`payments`. `billing.ts` already reads them and `set_auto_renew()` must then also update the mandate |
+| `payment.ts` | ✅ Cashfree: `create-order` → Cashfree checkout popup → `verify-order` / signed `cashfree-webhook` → `fulfill_order()` writes `subscriptions` + `payments` once. Auto-renew (Cashfree Subscriptions) is not built |
 | `moderation.ts` | ✅ Tables done (insert-only RLS). Still to do: AI frame/text moderation |
 
 Premium must be enforced on the server (in RLS and the matchmaking function), never just in the UI.

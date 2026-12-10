@@ -36,7 +36,7 @@ export const paymentService = {
     // server-side subscription, so don't fake a purchase here.
     if (supabase) {
       await wait(300);
-      throw new PaymentError('Online payments are launching soon. You can’t buy Premium just yet, sorry!');
+      throw new PaymentError('Use payWithCashfree() when real payments are on.');
     }
     await wait(500);
     const plan = planById(planId);
@@ -66,9 +66,72 @@ export const paymentService = {
       status: 'active',
       startedAt: now,
       renewsAt: now + plan.days * 86400000,
-      autoRenew: true,
+      autoRenew: false,
       method: methodLabel,
     };
     return { payment, subscription };
   },
 };
+
+// ---------------------------------------------------------------------------
+// Real payments: Cashfree via Supabase Edge Functions (used when Supabase is configured).
+// The browser never sees the Cashfree secret; Premium is granted only after the server confirms
+// the payment with Cashfree (verify-order) or Cashfree's signed webhook arrives.
+// ---------------------------------------------------------------------------
+export const realPayments = !!supabase;
+export type OrderStatus = 'paid' | 'pending' | 'expired';
+
+async function callFunction<T>(name: string, body: object): Promise<T> {
+  const { data, error } = await supabase!.functions.invoke(name, { body });
+  if (error) {
+    let message: string | undefined;
+    try {
+      message = (await (error as any).context?.json())?.error;
+    } catch {
+      // not a JSON error body
+    }
+    throw new PaymentError(message ?? 'Something went wrong. Please try again.');
+  }
+  return data as T;
+}
+
+let sdkPromise: Promise<any> | null = null;
+function loadCashfreeSdk(): Promise<any> {
+  const g = globalThis as any;
+  if (g.Cashfree) return Promise.resolve(g.Cashfree);
+  sdkPromise ??= new Promise((resolve, reject) => {
+    const script = g.document.createElement('script');
+    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.async = true;
+    script.onload = () => resolve(g.Cashfree);
+    script.onerror = () => {
+      sdkPromise = null;
+      reject(new PaymentError('Could not load the payment page. Check your connection and try again.'));
+    };
+    g.document.head.appendChild(script);
+  });
+  return sdkPromise;
+}
+
+/** Asks the server for the order's real status; retries briefly while it is still pending. */
+export async function verifyOrder(orderId: string, attempts = 5): Promise<OrderStatus> {
+  for (let i = 0; i < attempts; i++) {
+    const { status } = await callFunction<{ status: OrderStatus }>('verify-order', { orderId });
+    if (status !== 'pending' || i === attempts - 1) return status;
+    await wait(2500);
+  }
+  return 'pending';
+}
+
+/**
+ * Creates the order and opens Cashfree's checkout in a popup. Call verifyOrder() afterwards.
+ * 'redirecting': Cashfree must leave the page and will come back to /checkout?order_id=...
+ * 'closed': the popup was closed (maybe without paying). 'done': the payment flow finished.
+ */
+export async function payWithCashfree(planId: PlanId): Promise<{ orderId: string; outcome: 'redirecting' | 'closed' | 'done' }> {
+  const order = await callFunction<{ orderId: string; paymentSessionId: string; mode: 'sandbox' | 'production' }>('create-order', { planId });
+  const Cashfree = await loadCashfreeSdk();
+  const result = await Cashfree({ mode: order.mode }).checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: '_modal' });
+  if (result?.redirect) return { orderId: order.orderId, outcome: 'redirecting' };
+  return { orderId: order.orderId, outcome: result?.error ? 'closed' : 'done' };
+}

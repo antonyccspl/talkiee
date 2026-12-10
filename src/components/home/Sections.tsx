@@ -355,7 +355,7 @@ export function PremiumCompare() {
               <AppText variant="body"> / {cheapest.period}</AppText>
             </AppText>
             <AppText variant="small" style={{ marginBottom: 14 }}>
-              Pay with UPI, cards or net banking. Cancel any time.
+              Pay with UPI, cards or net banking. No auto-renew.
             </AppText>
             <Button label="See Premium plans" icon="star" variant="gold" onPress={() => openPremium('general')} full />
           </View>

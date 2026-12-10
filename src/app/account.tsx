@@ -95,23 +95,22 @@ export default function AccountScreen() {
                     </AppText>
                   </View>
                   <View style={styles.statusPill}>
-                    <AppText variant="tiny" weight="extrabold" color={sub.autoRenew ? colors.success : colors.gold}>
-                      {sub.autoRenew ? 'ACTIVE' : 'CANCELLED'}
+                    <AppText variant="tiny" weight="extrabold" color={premium ? colors.success : colors.gold}>
+                      {premium ? 'ACTIVE' : 'ENDED'}
                     </AppText>
                   </View>
                 </View>
                 <AppText color="rgba(255,255,255,0.9)" size={15}>
                   {sub.autoRenew
                     ? `Renews on ${fmtDate(sub.renewsAt)} for ${formatINR(plan.price)} · ${sub.method}`
-                    : `Premium ends on ${fmtDate(sub.renewsAt)}. You won’t be charged again.`}
+                    : `Premium is active until ${fmtDate(sub.renewsAt)}. No auto-renew, so you won’t be charged again.`}
                 </AppText>
                 <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+                  {/* Payments are one-time (no auto-renew), so the only action is buying more time. */}
                   {sub.autoRenew ? (
                     <Button label="Cancel auto-renew" variant="outlineWhite" size="sm" onPress={() => setCancelOpen(true)} />
-                  ) : (
-                    <Button label="Resume auto-renew" variant="white" size="sm" onPress={async () => { if (await s.setAutoRenew(true)) s.toast('Auto-renew resumed', 'success'); }} />
-                  )}
-                  <Button label="Change plan" variant="outlineWhite" size="sm" onPress={() => router.push(`/checkout?plan=${plan.id === 'yearly' ? 'monthly' : 'yearly'}` as any)} />
+                  ) : null}
+                  <Button label="Extend Premium" variant="white" size="sm" icon="plus" onPress={() => router.push(`/checkout?plan=${plan.id}` as any)} />
                 </View>
               </LinearGradient>
             ) : (

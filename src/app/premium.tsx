@@ -35,7 +35,7 @@ export default function PremiumScreen() {
 
   return (
     <PageShell>
-      <PageHero eyebrow="Talkiee Premium" title="Meet the people you actually want to talk to" subtitle="Filter by gender, state, language and interests. Pay with UPI in seconds, cancel anytime." />
+      <PageHero eyebrow="Talkiee Premium" title="Meet the people you actually want to talk to" subtitle="Filter by gender, state, language and interests. Pay with UPI in seconds. No auto-renew, no surprises." />
 
       <Container style={{ marginTop: -20 }}>
         {premium ? (
@@ -83,7 +83,7 @@ export default function PremiumScreen() {
           ))}
         </View>
         <AppText variant="small" align="center" style={{ marginTop: 18 }}>
-          Prices include 18% GST · UPI, GPay, PhonePe, Paytm, cards & net banking · Auto-renews, cancel anytime
+          Prices include 18% GST · UPI, GPay, PhonePe, Paytm, cards & net banking · One-time payment, no auto-renew
         </AppText>
       </Container>
 

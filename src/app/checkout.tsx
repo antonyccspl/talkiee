@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,7 +12,8 @@ import { PulseOrb } from '@/components/chat/Searching';
 import { colors, gradients, radius } from '@/theme';
 import { useBreakpoint } from '@/hooks';
 import { PLANS, PREMIUM_FEATURES, formatINR, planById } from '@/data/plans';
-import { PayMethod, PaymentError, describeMethod, paymentService } from '@/services/payment';
+import { OrderStatus, PayMethod, PaymentError, describeMethod, payWithCashfree, paymentService, realPayments, verifyOrder } from '@/services/payment';
+import { billingService } from '@/services/billing';
 import { PlanId } from '@/services/types';
 import { maskPhone } from '@/services/auth';
 import { useAppStore, useIsPremium } from '@/store/useAppStore';
@@ -28,12 +29,13 @@ const BANKS = ['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak', 'Bank of 
 
 export default function CheckoutScreen() {
   const router = useRouter();
-  const { plan: planParam } = useLocalSearchParams<{ plan?: string }>();
+  const { plan: planParam, order_id: returnOrderId } = useLocalSearchParams<{ plan?: string; order_id?: string }>();
   const { isDesktop } = useBreakpoint();
   const user = useAppStore((s) => s.user);
   const premium = useIsPremium();
   const subscription = useAppStore((s) => s.subscription);
   const activate = useAppStore((s) => s.activateSubscription);
+  const setBilling = useAppStore((s) => s.setBilling);
 
   const [planId, setPlanId] = useState<PlanId>(PLANS.some((p) => p.id === planParam) ? (planParam as PlanId) : 'weekly');
   const [tab, setTab] = useState<Tab>('upi');
@@ -42,7 +44,8 @@ export default function CheckoutScreen() {
   const [card, setCard] = useState({ number: '', exp: '', cvv: '', name: '' });
   const [bank, setBank] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [phase, setPhase] = useState<'form' | 'processing' | 'success'>('form');
+  // 'paying' = Cashfree's popup is open; 'processing' = confirming with the server.
+  const [phase, setPhase] = useState<'form' | 'paying' | 'processing' | 'success'>(() => (realPayments && returnOrderId ? 'processing' : 'form'));
   const [countdown, setCountdown] = useState(300);
 
   useEffect(() => {
@@ -50,6 +53,46 @@ export default function CheckoutScreen() {
     const t = setInterval(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
     return () => clearInterval(t);
   }, [phase]);
+
+  // ----- Real payments (Cashfree) -----
+  const settle = (status: OrderStatus | 'closed') => {
+    if (status === 'paid') {
+      const u = useAppStore.getState().user;
+      (u ? billingService.load(u.id).then((b) => setBilling(b.subscription, b.payments)) : Promise.resolve())
+        .catch(() => {})
+        .finally(() => setPhase('success'));
+      return;
+    }
+    setPhase('form');
+    if (status === 'pending') setError('We’re still confirming your payment. If money was debited, Premium turns on automatically within a few minutes. Check Account.');
+    else if (status === 'expired') setError('The payment wasn’t completed and no money was taken. Please try again.');
+  };
+
+  // Back from Cashfree's redirect (/checkout?order_id=...): ask the server whether it was paid.
+  useEffect(() => {
+    if (!realPayments || !returnOrderId) return;
+    verifyOrder(returnOrderId).then(settle, (e) => {
+      setPhase('form');
+      setError(e instanceof PaymentError ? e.message : 'Could not check the payment. Please try again.');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnOrderId]);
+
+  const payReal = async () => {
+    if (Platform.OS !== 'web') return setError('Payments are available on the Talkiee website for now.');
+    setError('');
+    setPhase('paying');
+    try {
+      const { orderId, outcome } = await payWithCashfree(planId);
+      if (outcome === 'redirecting') return; // Cashfree returns to /checkout?order_id=...
+      setPhase('processing');
+      const status = await verifyOrder(orderId, outcome === 'closed' ? 1 : 5);
+      settle(outcome === 'closed' && status === 'pending' ? 'closed' : status);
+    } catch (e) {
+      setPhase('form');
+      setError(e instanceof PaymentError ? e.message : 'Payment failed. Please try again.');
+    }
+  };
 
   if (!user) return <Redirect href={`/login?next=${encodeURIComponent(`/checkout?plan=${planId}`)}` as any} />;
 
@@ -75,6 +118,7 @@ export default function CheckoutScreen() {
   };
 
   const pay = async () => {
+    if (realPayments) return payReal();
     const m = method();
     if (typeof m === 'string') return setError(m);
     setError('');
@@ -120,11 +164,41 @@ export default function CheckoutScreen() {
               <View style={styles.warn}>
                 <Feather name="info" size={16} color={colors.gold} />
                 <AppText variant="small" color={colors.gold} style={{ flex: 1 }}>
-                  You already have an active {planById(subscription.planId).name} plan. Buying again will start a new plan from today.
+                  {realPayments
+                    ? `You already have Premium until ${new Date(subscription.renewsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. This adds ${plan.days} more days after that.`
+                    : `You already have an active ${planById(subscription.planId).name} plan. Buying again will start a new plan from today.`}
                 </AppText>
               </View>
             ) : null}
 
+            {realPayments ? (
+              <Card style={{ gap: 16 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={[styles.upiLogo, { backgroundColor: colors.primarySoft }]}>
+                    <Feather name="shield" size={20} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText weight="bold" color={colors.ink}>
+                      Pay securely with Cashfree
+                    </AppText>
+                    <AppText variant="small">UPI (GPay, PhonePe, Paytm, BHIM), cards, net banking and wallets</AppText>
+                  </View>
+                </View>
+                <AppText variant="small">You’ll choose how to pay on Cashfree’s secure page. Talkiee never sees your card or UPI PIN.</AppText>
+                {error ? (
+                  <View style={[styles.warn, { backgroundColor: colors.dangerSoft }]}>
+                    <Feather name="alert-circle" size={16} color={colors.danger} />
+                    <AppText variant="small" color={colors.danger} style={{ flex: 1 }}>
+                      {error}
+                    </AppText>
+                  </View>
+                ) : null}
+                <Button label={`Pay ${formatINR(plan.price)}`} size="lg" full icon="lock" loading={phase === 'paying'} onPress={pay} />
+                <AppText variant="tiny" align="center" weight="medium">
+                  One-time payment for {plan.days} days of Premium. No auto-renew: buy again any time to extend. Payments are processed by Cashfree.
+                </AppText>
+              </Card>
+            ) : (
             <Card padded={false}>
               <View style={styles.tabs}>
                 {(
@@ -227,10 +301,11 @@ export default function CheckoutScreen() {
                 ) : null}
                 <Button label={`Pay ${formatINR(plan.price)}`} size="lg" full icon="lock" onPress={pay} />
                 <AppText variant="tiny" align="center" weight="medium">
-                  Auto-renews every {plan.period} at {formatINR(plan.price)} until cancelled. Cancel anytime in Account. Payments are processed by Razorpay (demo).
+                  One-time payment for {plan.days} days of Premium (demo mode, no real money). No auto-renew.
                 </AppText>
               </View>
             </Card>
+            )}
           </View>
 
           {/* Order summary */}
@@ -288,14 +363,14 @@ export default function CheckoutScreen() {
       {/* Processing */}
       <Sheet visible={phase === 'processing'} onClose={() => {}} dismissable={false} maxWidth={420}>
         <View style={{ alignItems: 'center', gap: 10 }}>
-          <PulseOrb icon={tab === 'upi' ? 'smartphone' : 'loader'} spinning={tab !== 'upi'} size={90} />
+          <PulseOrb icon={!realPayments && tab === 'upi' ? 'smartphone' : 'loader'} spinning={realPayments || tab !== 'upi'} size={90} />
           <AppText variant="h3" align="center">
-            {tab === 'upi' ? 'Approve in your UPI app' : 'Processing payment…'}
+            {realPayments ? 'Confirming your payment…' : tab === 'upi' ? 'Approve in your UPI app' : 'Processing payment…'}
           </AppText>
           <AppText variant="body" align="center">
-            {tab === 'upi' ? `Open ${payingWith} and approve the ${formatINR(plan.price)} request from Talkiee.` : 'Please don’t close or refresh this page.'}
+            {realPayments ? 'Please don’t close or refresh this page.' : tab === 'upi' ? `Open ${payingWith} and approve the ${formatINR(plan.price)} request from Talkiee.` : 'Please don’t close or refresh this page.'}
           </AppText>
-          {tab === 'upi' ? (
+          {!realPayments && tab === 'upi' ? (
             <AppText weight="bold" color={colors.primary}>
               Expires in {Math.floor(countdown / 60)}:{String(countdown % 60).padStart(2, '0')}
             </AppText>

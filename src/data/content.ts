@@ -29,11 +29,11 @@ export const FAQS = [
   },
   {
     q: 'How do I pay for Premium?',
-    a: 'You can pay with UPI (GPay, PhonePe, Paytm, BHIM), cards, net banking or wallets. Plans auto-renew and you can cancel any time from your account.',
+    a: 'You can pay with UPI (GPay, PhonePe, Paytm, BHIM), cards, net banking or wallets. Payments are processed securely by Cashfree. Each payment is one-time: Premium lasts for your plan period and never renews automatically.',
   },
   {
-    q: 'How do I cancel my subscription?',
-    a: 'Go to Account → Subscription → Cancel auto-renew. You keep Premium until the end of the current billing period.',
+    q: 'Will I be charged again automatically?',
+    a: 'No. Premium is a one-time payment, so there is nothing to cancel. It simply ends after your plan period. To keep it, tap Account → Extend Premium.',
   },
 ];
 
@@ -161,9 +161,9 @@ export const LEGAL: Record<LegalKey, { title: string; updated: string; sections:
   },
   refund: {
     title: 'Refund Policy',
-    updated: '1 Dec 2026',
+    updated: '10 Dec 2026',
     sections: [
-      { h: 'Cancellation', p: 'You can cancel auto-renew any time. Premium stays active until the end of the paid period.' },
+      { h: 'Payments', p: 'Premium is a one-time payment processed by Cashfree Payments. It does not renew automatically, so there is nothing to cancel: Premium stays active until the end of the period you paid for.' },
       { h: 'Refunds', p: 'If you were charged by mistake or a payment failed but money was debited, contact support within 7 days and we will refund to the original method within 5–7 working days.' },
     ],
   },
