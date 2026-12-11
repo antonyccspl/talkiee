@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -55,7 +55,7 @@ export function OnlineBadge({ dark, compact }: { dark?: boolean; compact?: boole
   );
 }
 
-function SidebarItem({ label, icon, active, collapsed, onPress, badge }: { label: string; icon: Icon; active: boolean; collapsed: boolean; onPress: () => void; badge?: number }) {
+function SidebarItem({ label, icon, active, collapsed, onPress, badge, dense }: { label: string; icon: Icon; active: boolean; collapsed: boolean; onPress: () => void; badge?: number; dense?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
@@ -63,6 +63,7 @@ function SidebarItem({ label, icon, active, collapsed, onPress, badge }: { label
       accessibilityLabel={label}
       style={(s: any) => [
         styles.sideItem,
+        dense && { height: 38 },
         collapsed && { justifyContent: 'center', paddingHorizontal: 0 },
         (s.hovered || active) && { backgroundColor: active ? 'rgba(52,211,153,0.14)' : 'rgba(255,255,255,0.05)' },
         Platform.OS === 'web' && ({ transition: 'background-color 120ms ease' } as any),
@@ -98,6 +99,10 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
   const premium = useIsPremium();
   const cheapest = useCheapestPlan();
   const unread = useSupportUnread();
+  // Short windows: drop the Premium promo card (Premium is still in the menu) so the account row never falls off-screen.
+  const { height } = useWindowDimensions();
+  const showUpsell = !premium && height >= 820;
+  const dense = height < 760;
 
   return (
     <View style={[styles.sidebar, { width: collapsed ? layout.sidebarCollapsed : layout.sidebar }]}>
@@ -111,6 +116,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
         )}
       </View>
 
+      <ScrollView style={styles.sideScroll} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
       {!collapsed ? (
         <AppText variant="label" color="rgba(255,255,255,0.4)" style={styles.sideLabel}>
           Start talking
@@ -118,7 +124,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
       ) : null}
       <View style={{ gap: 2 }}>
         {CHAT_NAV.map((n) => (
-          <SidebarItem key={n.href} label={n.label} icon={n.icon} collapsed={collapsed} active={isActive(pathname, n.href)} onPress={() => router.navigate(n.href as any)} />
+          <SidebarItem key={n.href} label={n.label} icon={n.icon} collapsed={collapsed} dense={dense} active={isActive(pathname, n.href)} onPress={() => router.navigate(n.href as any)} />
         ))}
       </View>
 
@@ -131,17 +137,16 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
       )}
       <View style={{ gap: 2 }}>
         {EXPLORE_NAV.map((n) => (
-          <SidebarItem key={n.href} label={n.label} icon={n.icon} collapsed={collapsed} active={isActive(pathname, n.href)} onPress={() => router.navigate(n.href as any)} />
+          <SidebarItem key={n.href} label={n.label} icon={n.icon} collapsed={collapsed} dense={dense} active={isActive(pathname, n.href)} onPress={() => router.navigate(n.href as any)} />
         ))}
-        <SidebarItem label={unread ? 'Support replied' : 'Support'} icon="inbox" collapsed={collapsed} active={isActive(pathname, '/support')} badge={unread} onPress={() => router.navigate('/support')} />
+        <SidebarItem label={unread ? 'Support replied' : 'Support'} icon="inbox" collapsed={collapsed} dense={dense} active={isActive(pathname, '/support')} badge={unread} onPress={() => router.navigate('/support')} />
       </View>
-
-      <View style={{ flex: 1 }} />
+      </ScrollView>
 
       {!collapsed ? (
-        <View style={{ gap: 12 }}>
+        <View style={styles.sideBottom}>
           <OnlineBadge dark />
-          {!premium ? (
+          {showUpsell ? (
             <Pressable onPress={() => openPremium('general')}>
               <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.upsell}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -172,7 +177,7 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
           </Pressable>
         </View>
       ) : (
-        <View style={{ alignItems: 'center', gap: 10 }}>
+        <View style={[styles.sideBottom, { alignItems: 'center' }]}>
           <SidebarItem label="Account" icon="user" collapsed active={pathname === '/account'} onPress={() => router.navigate(user ? '/account' : '/login')} />
         </View>
       )}
@@ -438,6 +443,8 @@ const styles = StyleSheet.create({
   sideItem: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 44, paddingHorizontal: 12, borderRadius: radius.md },
   sideActiveBar: { position: 'absolute', left: -12, top: 10, bottom: 10, width: 3, borderRadius: 2, backgroundColor: '#34D399' },
   upsell: { borderRadius: radius.lg, padding: 14, gap: 4 },
+  sideScroll: { flex: 1, minHeight: 0, marginHorizontal: -12, paddingHorizontal: 12 },
+  sideBottom: { gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)' },
   acctRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md },
   acctAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(52,211,153,0.14)', alignItems: 'center', justifyContent: 'center' },
   online: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.successSoft, borderWidth: 1, borderColor: colors.successBorder },
