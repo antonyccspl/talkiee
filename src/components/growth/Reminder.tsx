@@ -57,7 +57,7 @@ export function QuietCard({ dark }: { dark?: boolean }) {
         <AppText size={13} color={sub}>
           {state === 'on'
             ? 'We’ll send you a reminder at 9 pm, Talkiee Hour, when the most people are online. Keep searching meanwhile!'
-            : 'Talkiee is busiest from 9 to 11 pm. Want a reminder at 9 pm tonight?'}
+            : 'Keep searching, someone may join any moment. Talkiee is busiest from 9 to 11 pm. Want a reminder tonight?'}
         </AppText>
         {tip && state !== 'on' ? (
           <AppText size={12} color={dark ? 'rgba(255,255,255,0.6)' : colors.muted}>
@@ -103,18 +103,18 @@ export function TalkieeHourBanner({ onStart }: { onStart: () => void }) {
   return (
     <LinearGradient colors={live ? gradients.deep : ['#FFF6E0', '#FFFBF0']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.banner, !live && styles.bannerCalm]}>
       <View style={[styles.bannerIcon, { backgroundColor: live ? 'rgba(52,211,153,0.16)' : colors.surface }]}>
-        {live ? <PulseDot size={10} /> : <Feather name="moon" size={20} color={colors.accent} />}
+        {live ? <PulseDot size={10} /> : <Feather name="trending-up" size={20} color={colors.accent} />}
       </View>
       <View style={{ flex: 1, minWidth: 200, gap: 2 }}>
         <AppText weight="extrabold" size={16} color={live ? colors.white : colors.ink}>
-          {live ? 'Talkiee Hour is live 🎉' : 'Talkiee Hour · every night at 9 pm'}
+          {live ? 'Talkiee Hour is live 🎉' : 'Open 24/7 · busiest from 9 to 11 pm'}
         </AppText>
         <AppText size={13} color={live ? 'rgba(255,255,255,0.75)' : colors.text}>
           {live
             ? 'This is the busiest time of the day. Most people are online until 11 pm.'
             : state === 'ios-install'
-              ? 'Add Talkiee to your Home Screen to get a reminder when everyone’s online.'
-              : 'Get a reminder at 9 pm, when the most people are online. No spam, just one a day.'}
+              ? 'Chat any time you like. To get a reminder when it’s busiest, add Talkiee to your Home Screen.'
+              : 'Chat any time you like. Want more people to talk to? We can remind you at 9 pm. Just one a day, no spam.'}
         </AppText>
       </View>
       <View style={styles.bannerActions}>
