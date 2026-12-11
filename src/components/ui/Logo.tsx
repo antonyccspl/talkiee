@@ -1,16 +1,19 @@
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { colors, fonts } from '@/theme';
 import { AppText } from './Text';
 
 /** Talkiee mark: the gradient speech bubble with voice bars and a saffron dot (same as talkiee-logo.svg). */
+// Decorative: hidden from screen readers (the wordmark or a label says "Talkiee").
+const HIDDEN = Platform.OS === 'web' ? ({ 'aria-hidden': true } as object) : { accessibilityElementsHidden: true, importantForAccessibility: 'no' as const };
+
 export function LogoMark({ size = 40 }: { size?: number }) {
   // Unique per instance: several marks can be on one page and SVG ids are document-wide on web.
   const id = 'tlk-brand-' + React.useId().replace(/[^A-Za-z0-9_-]/g, '');
   return (
-    <Svg width={size} height={size} viewBox="26 14 232 232" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="26 14 232 232" {...HIDDEN}>
       <Defs>
         <LinearGradient id={id} x1="20" y1="20" x2="220" y2="230" gradientUnits="userSpaceOnUse">
           <Stop offset="0" stopColor="#34D399" />

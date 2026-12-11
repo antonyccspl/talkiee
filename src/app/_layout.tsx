@@ -21,6 +21,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useAuthSync } from '@/hooks/useAuthSync';
 import { installErrorLogging, logError } from '@/services/errorLog';
 import { InstallPrompt } from '@/components/layout/InstallPrompt';
+import { initGrowth } from '@/services/growth';
 import { AppText } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 
@@ -74,6 +75,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     installErrorLogging();
+    initGrowth();
     if (Platform.OS !== 'web') return;
     const doc = (globalThis as any).document;
     if (!doc || doc.getElementById('talkiee-global')) return;
@@ -110,6 +112,7 @@ export default function RootLayout() {
         <Stack.Screen name="account" options={{ title: 'Account · Talkiee' }} />
         <Stack.Screen name="help" options={{ title: 'Help & FAQ · Talkiee' }} />
         <Stack.Screen name="feedback" options={{ title: 'Feedback · Talkiee' }} />
+        <Stack.Screen name="invite" options={{ title: 'Invite friends · Talkiee' }} />
         <Stack.Screen name="blog/index" options={{ title: 'Blog · Talkiee' }} />
         <Stack.Screen name="blog/[slug]" options={{ title: 'Blog · Talkiee' }} />
         <Stack.Screen name="legal/[doc]" options={{ title: 'Legal · Talkiee' }} />

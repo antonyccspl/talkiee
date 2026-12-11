@@ -36,7 +36,12 @@ npm run build:web    # static export → dist/
    - Set the secrets yourself (never commit them): `npx supabase secrets set CASHFREE_APP_ID=... CASHFREE_SECRET_KEY=... CASHFREE_ENV=sandbox` (use `production` with live keys), and `SITE_URLS=https://your-site,http://localhost:8081` (where Cashfree may send buyers back).
    - Deploy: `npx supabase functions deploy <create-order|verify-order|cashfree-webhook> --no-verify-jwt --use-api` (the functions check the user themselves; the webhook checks Cashfree's signature).
    - In Cashfree, whitelist the site domain. No dashboard webhook is needed: each order sets its own `notify_url`.
-6. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
+6. Growth ([20261213000000_growth.sql](supabase/migrations/20261213000000_growth.sql)): campaign attribution (`visits`, `user_sources`), invites (`ref_codes`, `referrals`: 1 day of Premium each when a referred friend has a 2+ minute chat, max 10 a month for the inviter) and the 9 pm "Talkiee Hour" Web Push reminder:
+   - Secrets: `npx supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... CRON_SECRET=...` (the public key is also `VAPID_PUBLIC_KEY` in [src/services/growth.ts](src/services/growth.ts); make a new pair with `npx web-push generate-vapid-keys`).
+   - Store the same CRON_SECRET in Vault so pg_cron can call the function: `select vault.create_secret('<CRON_SECRET>', 'reminder_cron_secret');`
+   - Deploy: `npx supabase functions deploy send-reminders --no-verify-jwt` (it checks the cron secret or an admin session itself). The `talkiee-hour` cron job runs at 15:30 UTC (9 pm IST).
+   - Campaign links: `?utm_source=instagram&utm_medium=paid&utm_campaign=<name>` (the admin portal's Growth page builds them).
+7. Vercel: add the same two `EXPO_PUBLIC_*` variables in Project → Settings → Environment Variables. They are baked in at build time, so redeploy after changing them.
 
 ## Admin (until there is an admin panel)
 
@@ -83,6 +88,7 @@ Guests are anonymous users, so a banned guest can come back with a new session. 
 | `/login` | +91 number → 6-digit OTP (with resend timer) → optional profile (gender, state, languages) |
 | `/checkout` | UPI apps / UPI ID / card / net banking, plan switcher, GST breakdown, processing and success states |
 | `/account` | Subscription (cancel/resume auto-renew, change plan), profile edit, payment history, activity, delete account |
+| `/invite` | Invite link (WhatsApp / share / copy) and stats: friends joined, chatted, free Premium days earned |
 | `/help`, `/feedback`, `/blog`, `/blog/[slug]`, `/legal/[doc]` | Support and content pages |
 
 ## Code layout

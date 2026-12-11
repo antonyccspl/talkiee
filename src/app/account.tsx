@@ -93,7 +93,7 @@ export default function AccountScreen() {
                       </AppText>
                     </View>
                     <AppText variant="h2" color={colors.white}>
-                      {plan.name} plan
+                      {sub.method === 'referral' || sub.method === 'admin' ? 'Premium' : `${plan.name} plan`}
                     </AppText>
                   </View>
                   <View style={styles.statusPill}>
@@ -127,6 +127,18 @@ export default function AccountScreen() {
                 </View>
               </Card>
             )}
+
+            {/* Invite friends */}
+            <Card style={styles.inviteCard}>
+              <View style={styles.inviteIcon}>
+                <Feather name="gift" size={20} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, minWidth: 180, gap: 2 }}>
+                <AppText variant="title">Invite friends, get Premium free</AppText>
+                <AppText variant="small">1 free day of Premium for every friend who has their first chat.</AppText>
+              </View>
+              <Button label="Get my link" icon="share-2" size="sm" variant="outline" onPress={() => router.push('/invite')} />
+            </Card>
 
             {/* Profile */}
             <Card style={{ gap: 16 }}>
@@ -342,6 +354,8 @@ function Stat({ v, l }: { v: string; l: string }) {
 }
 
 const styles = StyleSheet.create({
+  inviteCard: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
+  inviteIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   bigIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   subCard: { borderRadius: radius.xl, padding: 24, gap: 10 },
   statusPill: { backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },

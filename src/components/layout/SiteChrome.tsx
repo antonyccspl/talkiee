@@ -26,6 +26,7 @@ const CHAT_NAV: { label: string; href: string; icon: Icon; short: string }[] = [
 ];
 const EXPLORE_NAV: { label: string; href: string; icon: Icon }[] = [
   { label: 'Premium', href: '/premium', icon: 'award' },
+  { label: 'Invite friends', href: '/invite', icon: 'gift' },
   { label: 'Blog', href: '/blog', icon: 'book-open' },
   { label: 'Help & safety', href: '/help', icon: 'life-buoy' },
 ];
@@ -215,6 +216,7 @@ function BottomTabs() {
     { label: user ? 'My account' : 'Sign in with mobile', href: user ? '/account' : '/login', icon: user ? 'user' : 'smartphone' },
     ...EXPLORE_NAV,
     { label: unread ? `Support · ${unread} new ${unread === 1 ? 'reply' : 'replies'}` : 'Contact support', href: '/support', icon: unread ? 'inbox' : 'life-buoy' },
+    { label: 'Invite friends · free Premium', href: '/invite', icon: 'gift' },
     { label: 'Send feedback', href: '/feedback', icon: 'message-square' },
     { label: 'Terms & privacy', href: '/legal/terms', icon: 'file-text' },
   ];
@@ -330,6 +332,7 @@ export function SiteFooter() {
   const toast = useAppStore((s) => s.toast);
   const links = [
     { label: 'Premium', href: '/premium' },
+    { label: 'Invite friends', href: '/invite' },
     { label: 'Blog', href: '/blog' },
     { label: 'Help', href: '/help' },
     { label: 'Contact support', href: '/support' },

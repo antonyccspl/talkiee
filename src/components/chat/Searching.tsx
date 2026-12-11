@@ -7,6 +7,9 @@ import { OnlinePill } from '@/components/ui/primitives';
 import { colors, gradients } from '@/theme';
 import { SEARCH_TAGLINES } from '@/data/chatContent';
 import { MatchPrefsBar } from './MatchSetup';
+import { QuietCard } from '@/components/growth/Reminder';
+
+const QUIET_AFTER_MS = 15000;
 
 const native = Platform.OS !== 'web';
 
@@ -65,6 +68,12 @@ export function SearchingView({ dark, title = 'Finding someone to talk to…' }:
     const t = setInterval(() => setI((x) => (x + 1) % SEARCH_TAGLINES.length), 2400);
     return () => clearInterval(t);
   }, []);
+  // Searching this long usually means it's a quiet hour: offer the 9 pm reminder.
+  const [quiet, setQuiet] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setQuiet(true), QUIET_AFTER_MS);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <View style={styles.wrap}>
       <PulseOrb size={110} dark={dark} />
@@ -76,6 +85,7 @@ export function SearchingView({ dark, title = 'Finding someone to talk to…' }:
       </AppText>
       <OnlinePill suffix="people talking now" style={{ alignSelf: 'center' }} />
       <MatchPrefsBar dark={dark} />
+      {quiet ? <QuietCard dark={dark} /> : null}
     </View>
   );
 }
